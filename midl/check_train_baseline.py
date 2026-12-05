@@ -6,14 +6,14 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import W, E, load_manifest
 
-ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); ap.add_argument("--tag", default="_base20"); a = ap.parse_args()
 tr = load_manifest("train")
 rows = {}
-for f in glob.glob(f"{W}/runs/{a.model}_train_pare_base20/shard*/records.jsonl"):
+for f in glob.glob(f"{W}/runs/{a.model}_train_pare{a.tag}/shard*/records.jsonl"):
     for l in open(f):
         r = json.loads(l); rows[r["i"]] = r
 F = {}
-for f in glob.glob(f"{W}/runs/{a.model}_train_pare_base20/shard*/feats_*.npz"):
+for f in glob.glob(f"{W}/runs/{a.model}_train_pare{a.tag}/shard*/feats_*.npz"):
     z = np.load(f)
     for j, i in enumerate(z["i"]): F[int(i)] = (z["l3"][j], z["l31"][j])
 res = {"n_records": len(rows), "n_feats": len(F)}

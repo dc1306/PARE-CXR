@@ -154,8 +154,12 @@ def cap3(m, i, o):
 def cap31(m, i, o):
     h = o[0] if isinstance(o, tuple) else o
     if h.shape[1] > 1 and state["capture"] and "l31" not in state["cap"]:
-        vis = h[0, state["pos"].to(h.device), :].detach().float()
-        state["cap"]["l31"] = (vis.mean(0) if a.probe == "visual" else h[0].detach().float().mean(0)).cpu().numpy()
+        if a.model == "3b":      # exactly as the original 3B feature code: move to CPU, float, mean on CPU
+            vis = h[0, state["pos"].to(h.device), :].detach().cpu().float()
+            state["cap"]["l31"] = (vis.mean(dim=0) if a.probe == "visual" else h[0].detach().cpu().float().mean(dim=0)).numpy()
+        else:                    # exactly as gen_features_8b.py (training features): float on GPU, mean, then CPU
+            vis = h[0, state["pos"].to(h.device), :].detach().float()
+            state["cap"]["l31"] = (vis.mean(0) if a.probe == "visual" else h[0].detach().float().mean(0)).cpu().numpy()
     return o
 dec[3].register_forward_hook(cap3); dec[31].register_forward_hook(cap31)
 
