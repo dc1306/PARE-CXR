@@ -1,0 +1,167 @@
+"""Shared code for the MIDL-2027 corrected pipeline (see results_midl/RULES.md).
+
+No script built on this module prints report text, per-study labels or IDs.
+"""
+import os, re, json, time, hashlib
+import numpy as np
+
+PROJ = "/mnt/raid/obed/Medical_MoE_Project"
+E = f"{PROJ}/Medical-VLM-Enrichment/experiments"          # original outputs (read only)
+W = f"{PROJ}/midl_work"                                   # all new outputs
+OLD_ROOT = "/mnt/raid/obed/jamir/DATA1/MIMIC-CXR/files/"
+NEW_ROOT = "/DATA1/obed/jamir/data/MIMIC-CXR/files/"
+
+STEER_5 = ["Atelectasis", "Cardiomegaly", "Consolidation", "Edema", "Pleural Effusion"]
+L14 = ["Enlarged Cardiomediastinum", "Cardiomegaly", "Lung Opacity", "Lung Lesion", "Edema", "Consolidation",
+       "Pneumonia", "Atelectasis", "Pneumothorax", "Pleural Effusion", "Pleural Other", "Fracture",
+       "Support Devices", "No Finding"]
+IDX = {l: i for i, l in enumerate(L14)}
+OTHER_MAP = {STEER_5[i]: STEER_5[(i + 1) % 5] for i in range(5)}     # R8 fixed cycle
+LAMBDA_GRID = [0.05, 0.1, 0.13, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5]
+clean = lambda x: re.sub(r"\s+", " ", re.sub(r"\[.*?\]", "", x).replace("**", "")).strip()
+
+MANIFESTS = {"train": f"{E}/pare_13/train_manifest.json", "val": f"{E}/pare_13/val_manifest.json",
+             "test": f"{E}/canonical_baseline/study_test_manifest.json"}
+
+
+def remap(p):
+    return NEW_ROOT + p[len(OLD_ROOT):] if p.startswith(OLD_ROOT) else p
+
+
+def load_manifest(split):
+    m = json.load(open(MANIFESTS[split]))
+    for s in m:
+        s["image_paths"] = [remap(p) for p in s["image_paths"]]
+    return m
+
+
+def has_findings(s):
+    return bool((s.get("section_findings") or "").strip())
+
+
+def findings_idx(man):
+    return [i for i, s in enumerate(man) if has_findings(s)]
+
+
+def val_subset(man, n=400, seed=42):
+    """R5/R7: fixed random subset of validation studies with findings; saved once, then only re-read."""
+    path = f"{W}/selection/val_subset.json"
+    fi = findings_idx(man)
+    if os.path.exists(path):
+        d = json.load(open(path))
+        assert d["n"] == n and d["seed"] == seed and set(d["idx"]) <= set(fi)
+        return d["idx"]
+    rng = np.random.default_rng(seed)
+    idx = sorted(int(fi[i]) for i in rng.choice(len(fi), n, replace=False))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    json.dump(dict(n=n, seed=seed, rule="random subset of validation studies with non-empty findings",
+                   n_pool=len(fi), idx=idx, created=time.strftime("%Y-%m-%d %H:%M:%S")), open(path, "w"))
+    return idx
+
+
+# ---------------- labels ----------------
+class Labeler:
+    """CheXbert rrg (uncertain->1) and classification modes, cached by text."""
+    def __init__(self, device="cuda:0"):
+        from f1chexbert import F1CheXbert
+        self.s = F1CheXbert(device=device); self.cache = {}
+
+    def rrg(self, text):
+        t = clean(text).lower() if text else ""
+        if not t:
+            return [0] * 14
+        k = ("rrg", t)
+        if k not in self.cache:
+            raw = self.s.get_label(t, mode="rrg")
+            self.cache[k] = [int(raw[j]) if j < len(raw) and raw[j] != "" else 0 for j in range(14)]
+        return self.cache[k]
+
+    def many(self, texts):
+        return np.array([self.rrg(t) for t in texts], dtype=np.int8)
+
+
+def ref_labels(split, man, device="cuda:0"):
+    """R1: CheXbert(rrg) on clean(findings).lower(); cached per split (all studies; empty findings -> zeros)."""
+    path = f"{W}/refit/ref_labels_{split}.npy"
+    if split == "train" and not os.path.exists(path) and os.path.exists(f"{W}/0b/ref_findings_chexbert_train.npy"):
+        path0 = f"{W}/0b/ref_findings_chexbert_train.npy"      # computed by 0b with the identical rule
+        return np.load(path0)
+    if os.path.exists(path):
+        return np.load(path)
+    L = Labeler(device)
+    y = L.many([s.get("section_findings") or "" for s in man])
+    os.makedirs(os.path.dirname(path), exist_ok=True); np.save(path, y)
+    return y
+
+
+# ---------------- steering displacements (R8) ----------------
+def _map_terms(mm):
+    import torch
+    return {k: torch.tensor(mm[k]) for k in ("sc_mean", "sc_scale", "pca_mean", "pca_comp", "mu_s", "mu_t", "A")}
+
+
+def displacement(tokens, maps, kind="pare"):
+    """tokens: (n_vis, d) float32 torch tensor at the steering layer. maps: list of map dicts (already chosen).
+    kind: 'pare' (Gaussian map) or 'mean' (A = I). Returns sum over maps of T(x) - x (lambda NOT applied)."""
+    import torch
+    total = torch.zeros_like(tokens)
+    for mm in maps:
+        t = _map_terms(mm)
+        x_sc = (tokens - t["sc_mean"]) / (t["sc_scale"] + 1e-8)
+        x_pca = (x_sc - t["pca_mean"]) @ t["pca_comp"].T
+        if kind == "pare":
+            moved = t["mu_t"] + (x_pca - t["mu_s"]) @ t["A"].T
+        elif kind == "mean":
+            moved = x_pca + (t["mu_t"] - t["mu_s"])
+        else:
+            raise ValueError(kind)
+        total += (moved - x_pca) @ t["pca_comp"] * (t["sc_scale"] + 1e-8)
+    return total
+
+
+def random_like(delta, study_index):
+    """R8 random shift: per-token Gaussian direction with the same norm as the given displacement."""
+    import torch
+    rng = np.random.default_rng([2027, int(study_index)])
+    r = torch.tensor(rng.standard_normal(tuple(delta.shape)), dtype=delta.dtype)
+    r = r / r.norm(dim=1, keepdim=True).clamp_min(1e-12)
+    return r * delta.norm(dim=1, keepdim=True)
+
+
+def condition_delta(cond, tokens, fired, comp, lam, study_index):
+    """Steering displacement for one study under condition `cond` (R8). Returns (delta or None, targets_for_merger)."""
+    mm = comp["monge_maps"]
+    if cond in ("pare", "random"):
+        if not fired: return None, []
+        d = displacement(tokens, [mm[p] for p in fired], "pare")
+        if cond == "random": d = random_like(d, study_index)
+        return lam * d, fired
+    if cond == "mean":
+        if not fired: return None, []
+        return lam * displacement(tokens, [mm[p] for p in fired], "mean"), fired
+    if cond == "nogate":
+        return lam * displacement(tokens, [mm[p] for p in STEER_5], "pare"), list(STEER_5)
+    if cond == "othermap":
+        if not fired: return None, []
+        return lam * displacement(tokens, [mm[OTHER_MAP[p]] for p in fired], "pare"), fired
+    raise ValueError(cond)
+
+
+# ---------------- run bookkeeping ----------------
+def file_hash(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+
+
+class Shard:
+    """Resumable shard writer: records appended to a JSONL file; checkpoint = what is already there."""
+    def __init__(self, path):
+        self.path = path; os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.done = set()
+        if os.path.exists(path):
+            for line in open(path):
+                try: self.done.add(json.loads(line)["i"])
+                except Exception: pass
+        self.f = open(path, "a")
+
+    def write(self, rec):
+        self.f.write(json.dumps(rec, ensure_ascii=False) + "\n"); self.f.flush(); self.done.add(rec["i"])
