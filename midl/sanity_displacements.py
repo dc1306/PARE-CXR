@@ -17,12 +17,17 @@ if a.model == "8b":
         if len(toks) >= 20: break
 else:
     st = np.load(f"{E}/pare_13_3b/train_steer.npy", mmap_mode="r"); toks = [np.asarray(st[i], np.float32) for i in fi]
-ok = True; worst = {"mean_token_spread": 0.0, "mean_vs_formula": 0.0, "random_norm_rel": 0.0}
+assert len(toks) >= 20, f"only {len(toks)} studies found"
+ok = True; worst = {"mean_token_spread": 0.0, "mean_vs_formula": 0.0, "random_norm_rel": 0.0, "othermap_vs_formula": 0.0}
 for k, x in enumerate(toks[:20]):
     x = torch.tensor(x); assert x.shape[0] == comp["n_vis"]
     fired = STEER_5[: 1 + k % 5]
     dm, _ = condition_delta("mean", x, fired, comp, 1.0, k)
+    assert all(torch.equal(dm[0], dm[t]) for t in range(dm.shape[0])), "mean shift not identical across tokens"
     worst["mean_token_spread"] = max(worst["mean_token_spread"], float((dm - dm[0:1]).abs().max()))
+    do, _ = condition_delta("othermap", x, fired, comp, 0.7, k)
+    dof = 0.7 * displacement(x, [comp["monge_maps"][OTHER_MAP[p]] for p in fired], "pare")
+    worst["othermap_vs_formula"] = max(worst["othermap_vs_formula"], float((do - dof).abs().max()))
     ref = torch.zeros_like(dm[0])
     for p in fired:
         mm = comp["monge_maps"][p]
@@ -35,7 +40,8 @@ for k, x in enumerate(toks[:20]):
     dr2, _ = condition_delta("random", x, fired, comp, 0.5, k); assert torch.equal(dr, dr2)     # seeded, reproducible
     _, tg = condition_delta("othermap", x, fired, comp, 1.0, k); assert tg == fired             # merger uses fired
 print("worst:", worst)
-ok &= worst["mean_token_spread"] < 1e-4 and worst["mean_vs_formula"] < 1e-4 and worst["random_norm_rel"] < 1e-5
+ok &= (worst["mean_token_spread"] == 0.0 and worst["mean_vs_formula"] < 1e-4 and worst["random_norm_rel"] < 1e-5
+       and worst["othermap_vs_formula"] == 0.0)
 print("other-map table:", OTHER_MAP)
 ok &= sorted(OTHER_MAP) == sorted(STEER_5) and sorted(OTHER_MAP.values()) == sorted(STEER_5) and all(k != v for k, v in OTHER_MAP.items())
 print("lambda=0 gives zero displacement: True")

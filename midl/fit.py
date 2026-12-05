@@ -74,11 +74,15 @@ else:
     reports = [saved[i]["candidate_findings"] for i in tr_f]
     HID, NV = 2560, int(meta["n_vis_per_study"])
 
-lab_path = f"{OUT}/model_labels_train_{a.model}.npy"
+import hashlib
+rep_hash = hashlib.sha256(json.dumps(reports).encode()).hexdigest()[:16]   # cache is tied to the exact reports
+lab_path = f"{OUT}/model_labels_train_{a.model}_{rep_hash}.npy"
+log["model_reports_sha256_16"] = rep_hash
 if os.path.exists(lab_path):
     y_model = np.load(lab_path)
 else:
     y_model = Labeler().many(reports); np.save(lab_path, y_model)      # rows = tr_f order
+assert y_model.shape == (len(tr_f), 14), f"model label cache has shape {y_model.shape}"
 Y_tr = y_tr_all[tr_f]; Y_va = y_va_all[va_f]
 
 
@@ -92,6 +96,7 @@ def fit_probes(Xtr, Xva):
                                  max_iter=5000, random_state=42).fit(dtr, Y_tr[:, j])
         s = clf.predict_proba(dva)[:, 1]
         fpr, tpr, t = roc_curve(Y_va[:, j], s); b = int(np.argmax(tpr - fpr))
+        assert np.isfinite(t[b]), f"{p}: Youden threshold is not finite"
         pr[p], th[p], au[p] = clf, float(t[b]), float(roc_auc_score(Y_va[:, j], s))
     return sc, pr, th, au
 
@@ -151,5 +156,10 @@ comp = dict(model=a.model, probes=probes, thresholds=thr, sc_probe=sc31, monge_m
 path = f"{OUT}/components_{a.model}{a.tag}.pkl"
 pickle.dump(comp, open(path, "wb"))
 log["components_file"], log["components_sha256_16"] = path, file_hash(path)
+import subprocess
+_g = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+log["commit"], log["dirty"] = _g("rev-parse", "HEAD"), bool(_g("status", "--porcelain", "midl", "scripts", "pare"))
+log["rules_sha256"] = hashlib.sha256(open("/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md", "rb").read()).hexdigest()
+log["env_lock"] = json.load(open(f"{W}/env_lock_{'chexagent_env' if a.model == '8b' else 'chexagent3b'}.json"))["digest"]
 json.dump(log, open(f"{OUT}/fit_{a.model}{a.tag}.json", "w"), indent=1)
 print("saved", path, log["components_sha256_16"])

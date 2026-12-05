@@ -22,6 +22,13 @@ mine = idx[a.shard::a.nshards]
 od = f"{a.out}/{a.split}/shard{a.shard:02d}of{a.nshards:02d}"
 sh = Shard(f"{od}/records.jsonl")
 todo = [i for i in mine if i not in sh.done]
+import subprocess, hashlib
+_g = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+json.dump(dict(args=vars(a), commit=_g("rev-parse", "HEAD"), dirty=bool(_g("status", "--porcelain", "midl")),
+               rules_sha256=hashlib.sha256(open("/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md", "rb").read()).hexdigest(),
+               env_lock=json.load(open(f"{W}/env_lock_chexagent_env.json"))["digest"], layers=[3, 31], n_vis=N_VIS,
+               gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), date=time.strftime("%Y-%m-%d %H:%M:%S"), done_before=len(mine) - len(todo)),
+          open(f"{od}/config_start_{time.strftime('%Y%m%d_%H%M%S')}.json", "w"), indent=1)
 print(f"[{a.split} shard {a.shard}/{a.nshards}] assigned {len(mine)}, done {len(mine)-len(todo)}, todo {len(todo)}", flush=True)
 if not todo: sys.exit(0)
 
@@ -46,9 +53,12 @@ dec[3].register_forward_hook(hk("l3")); dec[31].register_forward_hook(hk("l31"))
 buf, recs, t0, n = {"i": [], "l3": [], "l31v": [], "l31a": []}, [], time.time(), 0
 def flush():
     if not recs: return
-    k = len(glob.glob(f"{od}/chunk_*.npz"))
-    np.savez(f"{od}/chunk_{k:05d}.npz", i=np.array(buf["i"]), l3=np.stack(buf["l3"]),
-             l31v=np.stack(buf["l31v"]), l31a=np.stack(buf["l31a"]))
+    ks = [int(os.path.basename(f)[6:11]) for f in glob.glob(f"{od}/chunk_*.npz")]
+    k = max(ks) + 1 if ks else 0                       # never reuse a chunk number
+    tmp = f"{od}/chunk_{k:05d}.npz.tmp"
+    with open(tmp, "wb") as fh:                        # atomic: a killed run leaves only a .tmp, never a broken chunk
+        np.savez(fh, i=np.array(buf["i"]), l3=np.stack(buf["l3"]), l31v=np.stack(buf["l31v"]), l31a=np.stack(buf["l31a"]))
+    os.replace(tmp, f"{od}/chunk_{k:05d}.npz")
     for r in recs: sh.write(r)
     for v in buf.values(): v.clear()
     recs.clear()

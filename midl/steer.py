@@ -10,7 +10,8 @@ import os, sys, json, time, argparse, pickle
 import numpy as np, torch
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, load_manifest, findings_idx, val_subset, condition_delta, Shard
+from common import W, E, STEER_5, OTHER_MAP, load_manifest, findings_idx, val_subset, condition_delta, Shard
+state = {"pos": None, "capture": False, "cap": {}, "delta": None, "applied": False, "expect_len": None}
 
 ap = argparse.ArgumentParser()
 for k, d in [("--model", None), ("--split", None), ("--cond", "pare"), ("--lams", None), ("--comp", None),
@@ -18,10 +19,14 @@ for k, d in [("--model", None), ("--split", None), ("--cond", "pare"), ("--lams"
     ap.add_argument(k, default=d)
 ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshards", type=int, default=1)
 ap.add_argument("--limit", type=int, default=0)
+ap.add_argument("--crash_after", type=int, default=0)      # audit item 9 test only: simulate a kill mid-write
+ap.add_argument("--save_feats", type=int, default=0)       # audit: save captured features (train check only)
 a = ap.parse_args()
-PROMPT_EXTRA = "Pay particular attention to whether the following are present: {}."   # R8, wording needs Darsh's OK
+PROMPT_EXTRA = "Pay particular attention to whether the following are present: {}."   # RULES R10 (approved 2026-12-05)
 comp = pickle.load(open(a.comp or f"{W}/refit/components_{a.model}.pkl", "rb"))
-if a.lams:
+if a.lams == "none":                                       # unsteered only (baseline-equivalence check)
+    lams = []
+elif a.lams:
     lams = [float(x) for x in a.lams.split(",")]
 else:
     sel = json.load(open(f"{W}/selection/selected_lambda.json"))
@@ -31,8 +36,11 @@ if a.probe == "alltoken":
 else:
     probes, thr, scp = comp["probes"], comp["thresholds"], comp["sc_probe"]
 
+assert a.split in ("train", "val", "test")
+if a.split == "train": assert a.lams == "none" and a.limit and a.limit <= 50, "train split: baseline check only"
 man = load_manifest(a.split)
 idx = val_subset(load_manifest("val")) if a.split == "val" else findings_idx(man)
+if a.split == "test" and not a.limit and len(idx) != 2255: sys.exit(f"test set has {len(idx)} studies, expected 2255 (R6)")
 if a.limit: idx = idx[:a.limit]
 mine = idx[a.shard::a.nshards]
 name = f"{a.model}_{a.split}_{a.cond}{'_' + a.probe if a.probe != 'visual' else ''}{a.tag}"
@@ -40,20 +48,35 @@ od = f"{W}/runs/{name}/shard{a.shard:02d}of{a.nshards:02d}"
 import hashlib, subprocess
 RULES = "/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md"
 rules_hash = hashlib.sha256(open(RULES, "rb").read()).hexdigest()
-if a.split == "test":                                    # QUALITY GATE: test runs only after the audit
-    assert os.path.exists(f"{W}/AUDIT_PASSED"), "Test-set runs are blocked until midl_work/AUDIT_PASSED exists"
-    frozen = open(f"{W}/RULES.sha256").read().split()[0]
-    assert rules_hash == frozen, "RULES.md changed since it was frozen"
+if a.split == "test":                                    # QUALITY GATE: test runs only after the audit (not an assert)
+    if not os.path.exists(f"{W}/AUDIT_PASSED"):
+        sys.exit("Test-set runs are blocked until midl_work/AUDIT_PASSED exists")
+    if not os.path.exists(f"{W}/RULES.sha256") or rules_hash != open(f"{W}/RULES.sha256").read().split()[0]:
+        sys.exit("RULES.md is not frozen or changed since it was frozen")
 sh = Shard(f"{od}/records.jsonl")
 todo = [i for i in mine if i not in sh.done]
 _git = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
 compf = a.comp or f"{W}/refit/components_{a.model}.pkl"
-cfg = dict(args=vars(a), lams=lams, comp_file=compf, comp_sha256=hashlib.sha256(open(compf, "rb").read()).hexdigest()[:16],
-           commit=_git("rev-parse", "HEAD"), dirty=bool(_git("status", "--porcelain", "midl")), rules_sha256=rules_hash,
-           env_lock=json.load(open(f"{W}/env_lock_{'chexagent_env' if a.model == '8b' else 'chexagent3b'}.json"))["digest"],
-           steer_layer=3, probe_layer=31, n_vis=comp["n_vis"], gpu=os.environ.get("CUDA_VISIBLE_DEVICES"),
-           date=time.strftime("%Y-%m-%d %H:%M:%S"), prompt_extra=PROMPT_EXTRA if a.cond == "prompt" else None)
-json.dump(cfg, open(f"{od}/config.json", "w"), indent=1)
+FIXED = dict(args={k: v for k, v in vars(a).items() if k not in ("crash_after",)}, lams=lams, comp_file=compf,
+             comp_sha256=hashlib.sha256(open(compf, "rb").read()).hexdigest()[:16], rules_sha256=rules_hash,
+             env_lock=json.load(open(f"{W}/env_lock_{'chexagent_env' if a.model == '8b' else 'chexagent3b'}.json"))["digest"],
+             steer_layer=3, probe_layer=31, n_vis=comp["n_vis"], prompt_extra=PROMPT_EXTRA if a.cond == "prompt" else None)
+cfgp = f"{od}/config.json"
+if os.path.exists(cfgp):                                 # a resume must use exactly the same settings
+    old = json.load(open(cfgp))
+    for k, v in FIXED.items():
+        if k == "rules_sha256" and a.split != "test": continue
+        if json.loads(json.dumps(v)) != old["fixed"][k]:
+            sys.exit(f"resume refused: setting '{k}' differs from the earlier start of this shard")
+    starts = old["starts"]
+else:
+    starts = []
+starts.append(dict(commit=_git("rev-parse", "HEAD"), dirty=bool(_git("status", "--porcelain", "midl", "scripts", "pare")),
+                   gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), date=time.strftime("%Y-%m-%d %H:%M:%S"),
+                   torch=torch.__version__, cudnn_deterministic=torch.backends.cudnn.deterministic,
+                   cudnn_benchmark=torch.backends.cudnn.benchmark, tf32_matmul=torch.backends.cuda.matmul.allow_tf32,
+                   done_before=len(mine) - len(todo)))
+json.dump(dict(fixed=FIXED, starts=starts), open(cfgp, "w"), indent=1)
 print(f"[{name} {a.shard}/{a.nshards}] lams={lams} assigned {len(mine)}, todo {len(todo)}", flush=True)
 if not todo: sys.exit(0)
 
@@ -75,6 +98,7 @@ if a.model == "8b":
             if isinstance(v, torch.Tensor):
                 inp[k] = v.to("cuda:0") if v.dtype in (torch.long, torch.int) else v.to("cuda:0", dtype=torch.float16)
         pos = torch.arange(comp["n_vis"])                                  # R9: positions 0-127
+        state["expect_len"] = comp["n_vis"] + inp["input_ids"].shape[1]   # 128 query tokens precede the text
         return inp, pos, None
 
     def generate(inp):
@@ -82,14 +106,9 @@ if a.model == "8b":
                            use_cache=True, pad_token_id=tok.pad_token_id)
         return tok.decode(o[0], skip_special_tokens=True).strip()
     forward = lambda inp: model(**inp)
-    baseline_test = {}
-    if a.split == "test":
-        import glob
-        for f in glob.glob(f"{W}/refit/8b/test/shard*/records.jsonl"):
-            for line in open(f):
-                r = json.loads(line); baseline_test[r["i"]] = r["candidate_findings"]
 else:
     import importlib.util
+    os.environ.setdefault("MIMIC_CXR_JPG", "/DATA1/obed/jamir/data/MIMIC-CXR")   # needed only to import GEN_CONFIG
     spec = importlib.util.spec_from_file_location("s04", f"{W}/PARE-CXR/scripts/04_baseline_3b.py")
     s04 = importlib.util.module_from_spec(spec); spec.loader.exec_module(s04)
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -111,20 +130,19 @@ else:
         ids = tok.apply_chat_template(conv, add_generation_prompt=True, return_tensors="pt").to("cuda:0")
         pos = torch.where(ids[0] == IMG)[0].cpu()
         assert len(pos) == comp["n_vis"] == 996
+        state["expect_len"] = ids.shape[1]
         return ids, pos, ids.shape[1]
 
     def generate(ids):
         o = model.generate(ids, pad_token_id=tok.pad_token_id, **s04.GEN_CONFIG)
         return tok.decode(o[0][ids.shape[1]:], skip_special_tokens=True).strip()
     forward = lambda ids: model(ids)
-    saved = json.load(open(f"{E}/pare_13_3b/baseline_reports.json"))["results"]
-    baseline_test = {i: r["candidate_findings"] for i, r in enumerate(saved)}
 
 # ---------------- hooks ----------------
-state = {"pos": None, "capture": False, "cap": {}, "delta": None, "applied": False}
 def cap3(m, i, o):
     h = o[0] if isinstance(o, tuple) else o
     if h.shape[1] > 1:
+        assert h.shape[1] == state["expect_len"], f"prefill length {h.shape[1]} != expected {state['expect_len']}"
         if state["capture"] and "l3" not in state["cap"]:
             state["cap"]["l3"] = h[0, state["pos"].to(h.device), :].detach().float().cpu()
         if state["delta"] is not None and not state["applied"]:
@@ -149,7 +167,7 @@ def gen_with(inp, pos, delta):
     return t
 
 # ---------------- main loop ----------------
-t0, n = time.time(), 0
+t0, n, feats = time.time(), 0, {}
 try:
     for i in todo:
         s = man[i]; t1 = time.time()
@@ -161,28 +179,39 @@ try:
         x = scp.transform(state["cap"]["l31"][None, :])
         scores = {p: float(probes[p].predict_proba(x)[0, 1]) for p in STEER_5}
         fired = [p for p in STEER_5 if scores[p] >= thr[p]]
-        rec = dict(i=i, study_id=s["study_id"], probe_scores=scores, fired=fired, texts={}, delta_norm={})
-        if a.split == "val":
+        rec = dict(i=i, study_id=s["study_id"], probe_scores=scores, fired=fired, texts={}, delta_norm={}, targets=[])
+        if a.cond == "othermap":
+            rec["maps_used"] = [OTHER_MAP[p] for p in fired]
+        if a.split in ("val", "train"):
             rec["baseline"] = gen_with(inp, pos, None)
-        for lam in lams:
-            if a.cond == "prompt":
-                if fired:
-                    pinp, ppos, _ = prepare(s, PROMPT_EXTRA.format(", ".join(p.lower() for p in fired)))
-                    rec["texts"][str(lam)] = gen_with(pinp, ppos, None)
-                rec["targets"] = fired
-                continue
+        if a.save_feats:
+            feats[i] = (state["cap"]["l3"].numpy(), state["cap"]["l31"])
+        if a.cond == "prompt":                      # prompting has no lambda: one generation, stored under each lambda key
+            rec["targets"] = fired
+            if fired and lams:
+                pinp, ppos, _ = prepare(s, PROMPT_EXTRA.format(", ".join(p.lower() for p in fired)))
+                t = gen_with(pinp, ppos, None)
+                for lam in lams: rec["texts"][str(lam)] = t
+            lams_here = []
+        else:
+            lams_here = lams
+        for lam in lams_here:
             delta, targets = condition_delta(a.cond, state["cap"]["l3"], fired, comp, lam, i)
             rec["targets"] = targets
             if delta is not None:
                 rec["texts"][str(lam)] = gen_with(inp, pos, delta); rec["delta_norm"][str(lam)] = float(delta.norm())
-        if a.split == "test":
-            rec["baseline_ref"] = "8b_refit_pass" if a.model == "8b" else "3b_saved"
         rec["sec"] = round(time.time() - t1, 3)
         if a.model == "3b" and os.path.exists(TMP): os.remove(TMP)          # temp image deleted after each study
+        if a.crash_after and n == a.crash_after:                            # simulated kill in the middle of a write
+            sh.f.write(json.dumps(rec)[:40].encode()); sh.f.flush(); os._exit(3)
         sh.write(rec); n += 1
         if n % 50 == 0:
             el = time.time() - t0
             print(f"  {len(mine) - len(todo) + n}/{len(mine)} ({el / n:.2f} s/study, ETA {(len(todo) - n) * el / n / 60:.0f} min)", flush=True)
 finally:
     if a.model == "3b" and os.path.exists(TMP): os.remove(TMP)
+    if a.save_feats and feats:
+        ks = sorted(feats)
+        np.savez(f"{od}/feats_{os.getpid()}.npz", i=np.array(ks), l3=np.stack([feats[k][0] for k in ks]),
+                 l31=np.stack([feats[k][1] for k in ks]))
 print(f"DONE {name} shard {a.shard}: {n} new, {(time.time() - t0) / max(n, 1):.2f} s/study", flush=True)

@@ -54,8 +54,10 @@ def val_subset(man, n=400, seed=42):
     rng = np.random.default_rng(seed)
     idx = sorted(int(fi[i]) for i in rng.choice(len(fi), n, replace=False))
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"                          # atomic: concurrent callers never see a partial file
     json.dump(dict(n=n, seed=seed, rule="random subset of validation studies with non-empty findings",
-                   n_pool=len(fi), idx=idx, created=time.strftime("%Y-%m-%d %H:%M:%S")), open(path, "w"))
+                   n_pool=len(fi), idx=idx, created=time.strftime("%Y-%m-%d %H:%M:%S")), open(tmp, "w"))
+    os.replace(tmp, path)
     return idx
 
 
@@ -84,13 +86,14 @@ def ref_labels(split, man, device="cuda:0"):
     """R1: CheXbert(rrg) on clean(findings).lower(); cached per split (all studies; empty findings -> zeros)."""
     path = f"{W}/refit/ref_labels_{split}.npy"
     if split == "train" and not os.path.exists(path) and os.path.exists(f"{W}/0b/ref_findings_chexbert_train.npy"):
-        path0 = f"{W}/0b/ref_findings_chexbert_train.npy"      # computed by 0b with the identical rule
-        return np.load(path0)
+        path = f"{W}/0b/ref_findings_chexbert_train.npy"       # computed by 0b with the identical rule
     if os.path.exists(path):
-        return np.load(path)
-    L = Labeler(device)
-    y = L.many([s.get("section_findings") or "" for s in man])
-    os.makedirs(os.path.dirname(path), exist_ok=True); np.save(path, y)
+        y = np.load(path)
+    else:
+        L = Labeler(device)
+        y = L.many([s.get("section_findings") or "" for s in man])
+        os.makedirs(os.path.dirname(path), exist_ok=True); np.save(path, y)
+    assert y.shape == (len(man), 14), f"reference label cache {path} has shape {y.shape}, expected ({len(man)}, 14)"
     return y
 
 
@@ -107,14 +110,15 @@ def displacement(tokens, maps, kind="pare"):
     total = torch.zeros_like(tokens)
     for mm in maps:
         t = _map_terms(mm)
+        if kind == "mean":          # A = I: displacement is the constant (mu_t - mu_s) mapped back, same for every token
+            const = ((t["mu_t"] - t["mu_s"]) @ t["pca_comp"]) * (t["sc_scale"] + 1e-8)
+            total += const.expand_as(tokens)
+            continue
+        if kind != "pare":
+            raise ValueError(kind)
         x_sc = (tokens - t["sc_mean"]) / (t["sc_scale"] + 1e-8)
         x_pca = (x_sc - t["pca_mean"]) @ t["pca_comp"].T
-        if kind == "pare":
-            moved = t["mu_t"] + (x_pca - t["mu_s"]) @ t["A"].T
-        elif kind == "mean":
-            moved = x_pca + (t["mu_t"] - t["mu_s"])
-        else:
-            raise ValueError(kind)
+        moved = t["mu_t"] + (x_pca - t["mu_s"]) @ t["A"].T
         total += (moved - x_pca) @ t["pca_comp"] * (t["sc_scale"] + 1e-8)
     return total
 
@@ -153,15 +157,31 @@ def file_hash(path):
 
 
 class Shard:
-    """Resumable shard writer: records appended to a JSONL file; checkpoint = what is already there."""
+    """Resumable shard writer: records appended to a JSONL file; checkpoint = what is already there.
+    - exclusive lock on the file: a second writer on the same shard stops immediately;
+    - a partial last line (process killed mid-write) is cut off before appending, and reported;
+    - duplicate study indices are an error."""
     def __init__(self, path):
+        import fcntl
         self.path = path; os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.f = open(path, "a+b")
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"another process is writing {path}; refusing to start a second writer")
+        self.f.seek(0); data = self.f.read()
+        if data and not data.endswith(b"\n"):
+            cut = data.rfind(b"\n") + 1
+            self.f.truncate(cut); data = data[:cut]
+            print("[Shard] removed one partial last record left by an interrupted run", flush=True)
         self.done = set()
-        if os.path.exists(path):
-            for line in open(path):
-                try: self.done.add(json.loads(line)["i"])
-                except Exception: pass
-        self.f = open(path, "a")
+        for line in data.decode("utf-8").splitlines():
+            i = json.loads(line)["i"]
+            assert i not in self.done, f"duplicate study index in {path}"
+            self.done.add(i)
+        self.f.seek(0, 2)
 
     def write(self, rec):
-        self.f.write(json.dumps(rec, ensure_ascii=False) + "\n"); self.f.flush(); self.done.add(rec["i"])
+        assert rec["i"] not in self.done, "duplicate study index"
+        self.f.write((json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8")); self.f.flush(); os.fsync(self.f.fileno())
+        self.done.add(rec["i"])
