@@ -107,10 +107,11 @@ if a.model == "8b":
         return tok.decode(o[0], skip_special_tokens=True).strip()
     forward = lambda inp: model(**inp)
 else:
-    import importlib.util
-    os.environ.setdefault("MIMIC_CXR_JPG", "/DATA1/obed/jamir/data/MIMIC-CXR")   # needed only to import GEN_CONFIG
-    spec = importlib.util.spec_from_file_location("s04", f"{W}/PARE-CXR/scripts/04_baseline_3b.py")
-    s04 = importlib.util.module_from_spec(spec); spec.loader.exec_module(s04)
+    import ast, types                      # read GEN_CONFIG from the public 3B baseline script without executing it
+    _tree = ast.parse(open(f"{W}/PARE-CXR/scripts/04_baseline_3b.py").read())
+    _node = next(n for n in _tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "GEN_CONFIG")
+    s04 = types.SimpleNamespace(GEN_CONFIG={k.arg: ast.literal_eval(k.value) for k in _node.value.keywords})
+    assert s04.GEN_CONFIG == dict(do_sample=False, num_beams=1, max_new_tokens=512, temperature=1.0, top_p=1.0, use_cache=True)
     from transformers import AutoModelForCausalLM, AutoTokenizer
     CK = "StanfordAIMI/CheXagent-2-3b"
     model = AutoModelForCausalLM.from_pretrained(CK, trust_remote_code=True).to(torch.bfloat16).to("cuda:0").eval()
