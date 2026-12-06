@@ -75,6 +75,9 @@ B = [base[i][1] for i in idx]
 
 
 # ---------- condition runs ----------
+FIXED_SEEN = {}
+
+
 def load_run(cond):
     name = f"{a.model}_{SPLIT}_{cond}"
     dirs = sorted(glob.glob(f"{W}/runs/{name}/shard*"))
@@ -88,6 +91,11 @@ def load_run(cond):
         else:
             assert lam in c["lams"] and c["comp_sha256"] == comp_hash, f"{name}: settings differ"
         assert c["args"]["split"] == SPLIT and not c["args"]["limit"]
+        # audit item 5 after the runs: all fixed settings equal PARE's, except the one manipulated factor
+        strip = lambda x: {k: (v if k != "args" else {q: w for q, w in v.items() if q not in ("cond", "probe", "shard")})
+                           for k, v in x.items() if k != "prompt_extra"}
+        FIXED_SEEN.setdefault(SPLIT, strip(c))
+        assert strip(c) == FIXED_SEEN[SPLIT], f"{name}: a setting other than the manipulated factor differs from the other runs"
         nsh.add(c["args"]["nshards"])
         for l in open(f"{d}/records.jsonl"):
             r = json.loads(l); assert r["i"] not in rows, f"{name}: duplicate study"; rows[r["i"]] = r
