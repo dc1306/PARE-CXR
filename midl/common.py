@@ -132,6 +132,17 @@ def random_like(delta, study_index):
     return r * delta.norm(dim=1, keepdim=True)
 
 
+def other_maps(fired):
+    """RULES A3: for each fired p (in order), the next pathology in the STEER_5 cycle that did not fire. [] if all fired."""
+    out = []
+    if len(set(fired)) == len(STEER_5):
+        return out
+    for p in fired:
+        k = STEER_5.index(p)
+        out.append(next(STEER_5[(k + s) % 5] for s in range(1, 5) if STEER_5[(k + s) % 5] not in fired))
+    return out
+
+
 def condition_delta(cond, tokens, fired, comp, lam, study_index):
     """Steering displacement for one study under condition `cond` (R8). Returns (delta or None, targets_for_merger)."""
     mm = comp["monge_maps"]
@@ -145,9 +156,11 @@ def condition_delta(cond, tokens, fired, comp, lam, study_index):
         return lam * displacement(tokens, [mm[p] for p in fired], "mean"), fired
     if cond == "nogate":
         return lam * displacement(tokens, [mm[p] for p in STEER_5], "pare"), list(STEER_5)
-    if cond == "othermap":
+    if cond == "othermap":                      # RULES A3: next NON-fired pathology in the cycle; none if all 5 fired
         if not fired: return None, []
-        return lam * displacement(tokens, [mm[OTHER_MAP[p]] for p in fired], "pare"), fired
+        om = other_maps(fired)
+        if not om: return None, fired           # no valid control: baseline kept, counted in the evaluation
+        return lam * displacement(tokens, [mm[q] for q in om], "pare"), fired
     raise ValueError(cond)
 
 

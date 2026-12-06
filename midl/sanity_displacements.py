@@ -3,7 +3,7 @@ usage: sanity_displacements.py --model {8b,3b}; exit code 1 on failure."""
 import os, sys, json, glob, pickle, argparse
 import numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, OTHER_MAP, condition_delta, displacement, load_manifest, findings_idx
+from common import W, E, STEER_5, other_maps, condition_delta, displacement, load_manifest, findings_idx
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); a = ap.parse_args()
 comp = pickle.load(open(f"{W}/refit/components_{a.model}.pkl", "rb"))
@@ -26,8 +26,15 @@ for k, x in enumerate(toks[:20]):
     assert all(torch.equal(dm[0], dm[t]) for t in range(dm.shape[0])), "mean shift not identical across tokens"
     worst["mean_token_spread"] = max(worst["mean_token_spread"], float((dm - dm[0:1]).abs().max()))
     do, _ = condition_delta("othermap", x, fired, comp, 0.7, k)
-    dof = 0.7 * displacement(x, [comp["monge_maps"][OTHER_MAP[p]] for p in fired], "pare")
-    worst["othermap_vs_formula"] = max(worst["othermap_vs_formula"], float((do - dof).abs().max()))
+    om = other_maps(fired)
+    assert not set(om) & set(fired) and len(om) == (len(fired) if len(fired) < 5 else 0)   # never a fired map
+    if om:
+        dof = 0.7 * displacement(x, [comp["monge_maps"][q] for q in om], "pare")
+        worst["othermap_vs_formula"] = max(worst["othermap_vs_formula"], float((do - dof).abs().max()))
+    else:
+        assert do is None                                            # all 5 fired: no valid control
+    for fs in ([STEER_5[0], STEER_5[1]], [STEER_5[4], STEER_5[0]], STEER_5[:4]):   # hand-checked cases
+        print("other maps", [p[:4] for p in fs], "->", [q[:4] for q in other_maps(fs)])
     ref = torch.zeros_like(dm[0])
     for p in fired:
         mm = comp["monge_maps"][p]
@@ -42,8 +49,12 @@ for k, x in enumerate(toks[:20]):
 print("worst:", worst)
 ok &= (worst["mean_token_spread"] == 0.0 and worst["mean_vs_formula"] < 1e-4 and worst["random_norm_rel"] < 1e-5
        and worst["othermap_vs_formula"] == 0.0)
-print("other-map table:", OTHER_MAP)
-ok &= sorted(OTHER_MAP) == sorted(STEER_5) and sorted(OTHER_MAP.values()) == sorted(STEER_5) and all(k != v for k, v in OTHER_MAP.items())
+exp = {("Atelectasis", "Cardiomegaly"): ["Consolidation", "Consolidation"],
+       ("Pleural Effusion", "Atelectasis"): ["Cardiomegaly", "Cardiomegaly"],
+       tuple(STEER_5[:4]): ["Pleural Effusion"] * 4, tuple(STEER_5): [], ("Edema",): ["Pleural Effusion"]}
+tab_ok = all(other_maps(list(k)) == v for k, v in exp.items())
+print("other-map rule (A3) hand-checked cases:", "PASS" if tab_ok else "FAIL")
+ok &= tab_ok
 print("lambda=0 gives zero displacement: True")
 print("SANITY_DISPLACEMENTS", a.model, "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

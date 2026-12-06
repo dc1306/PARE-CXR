@@ -10,7 +10,7 @@ import os, sys, json, time, argparse, pickle
 import numpy as np, torch
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, OTHER_MAP, load_manifest, findings_idx, val_subset, condition_delta, Shard
+from common import W, E, STEER_5, other_maps, load_manifest, findings_idx, val_subset, condition_delta, Shard
 state = {"pos": None, "capture": False, "cap": {}, "delta": None, "applied": False, "expect_len": None}
 
 ap = argparse.ArgumentParser()
@@ -165,14 +165,20 @@ dec[3].register_forward_hook(cap3); dec[31].register_forward_hook(cap31)
 
 def gen_with(inp, pos, delta):
     state.update(pos=pos, capture=False, delta=delta, applied=False)
-    with torch.no_grad():
-        t = generate(inp)
+    try:
+        with torch.no_grad():
+            t = generate(inp)
+    except (AssertionError, torch.cuda.OutOfMemoryError, KeyboardInterrupt):
+        raise                                   # pipeline bugs and OOM stop the shard (restart resumes)
+    except Exception as e:                      # audit item 10: a failed generation is an (empty) output, counted
+        state["delta"] = None; GEN_ERRORS.append(type(e).__name__)
+        return ""
     if delta is not None: assert state["applied"], "steering hook did not fire"
     state["delta"] = None
     return t
 
 # ---------------- main loop ----------------
-t0, n, feats = time.time(), 0, {}
+t0, n, feats, GEN_ERRORS = time.time(), 0, {}, []
 try:
     for i in todo:
         s = man[i]; t1 = time.time()
@@ -186,7 +192,7 @@ try:
         fired = [p for p in STEER_5 if scores[p] >= thr[p]]
         rec = dict(i=i, study_id=s["study_id"], probe_scores=scores, fired=fired, texts={}, delta_norm={}, targets=[])
         if a.cond == "othermap":
-            rec["maps_used"] = [OTHER_MAP[p] for p in fired]
+            rec["maps_used"] = other_maps(fired); rec["no_valid_control"] = bool(fired) and not rec["maps_used"]
         if a.split in ("val", "train"):
             rec["baseline"] = gen_with(inp, pos, None)
         if a.save_feats:
@@ -205,7 +211,7 @@ try:
             rec["targets"] = targets
             if delta is not None:
                 rec["texts"][str(lam)] = gen_with(inp, pos, delta); rec["delta_norm"][str(lam)] = float(delta.norm())
-        rec["sec"] = round(time.time() - t1, 3)
+        rec["sec"] = round(time.time() - t1, 3); rec["gen_errors"] = list(GEN_ERRORS); GEN_ERRORS.clear()
         if a.model == "3b" and os.path.exists(TMP): os.remove(TMP)          # temp image deleted after each study
         if a.crash_after and n == a.crash_after:                            # simulated kill in the middle of a write
             sh.f.write(json.dumps(rec)[:40].encode()); sh.f.flush(); os._exit(3)
