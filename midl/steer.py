@@ -45,7 +45,7 @@ if a.limit: idx = idx[:a.limit]
 mine = idx[a.shard::a.nshards]
 name = f"{a.model}_{a.split}_{a.cond}{'_' + a.probe if a.probe != 'visual' else ''}{a.tag}"
 od = f"{W}/runs/{name}/shard{a.shard:02d}of{a.nshards:02d}"
-import hashlib, subprocess
+import hashlib, subprocess, glob
 RULES = "/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md"
 rules_hash = hashlib.sha256(open(RULES, "rb").read()).hexdigest()
 if a.split == "test":                                    # QUALITY GATE: test runs only after the audit (not an assert)
@@ -71,7 +71,12 @@ if os.path.exists(cfgp):                                 # a resume must use exa
     starts = old["starts"]
 else:
     starts = []
-starts.append(dict(commit=_git("rev-parse", "HEAD"), dirty=bool(_git("status", "--porcelain", "midl", "scripts", "pare")),
+_dirty = bool(_git("status", "--porcelain", "midl", "scripts", "pare"))
+if a.split == "test" and _dirty:
+    sys.exit("test runs refuse uncommitted code: commit midl/, scripts/, pare/ first")
+_helpers = {os.path.basename(f): hashlib.sha256(open(f, "rb").read()).hexdigest()[:16]
+            for f in sorted(glob.glob(f"{W}/scripts_midl/*.py")) + [f"{W}/scripts_midl/launch.sh"]}
+starts.append(dict(commit=_git("rev-parse", "HEAD"), dirty=_dirty, helpers_sha256=_helpers,
                    gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), date=time.strftime("%Y-%m-%d %H:%M:%S"),
                    torch=torch.__version__, cudnn_deterministic=torch.backends.cudnn.deterministic,
                    cudnn_benchmark=torch.backends.cudnn.benchmark, tf32_matmul=torch.backends.cuda.matmul.allow_tf32,
@@ -163,16 +168,27 @@ def cap31(m, i, o):
     return o
 dec[3].register_forward_hook(cap3); dec[31].register_forward_hook(cap31)
 
-def gen_with(inp, pos, delta):
+FATAL_WORDS = ("cuda", "cublas", "cudnn", "out of memory", "nccl", "device-side", "illegal memory")
+MAX_SHARD_ERRORS, MAX_ERRORS_IN_ROW = 3, 2
+ERR_STATE = {"total": 0, "row": 0}
+
+def gen_with(inp, pos, delta, key):
     state.update(pos=pos, capture=False, delta=delta, applied=False)
     try:
         with torch.no_grad():
             t = generate(inp)
-    except (AssertionError, torch.cuda.OutOfMemoryError, KeyboardInterrupt):
+    except (AssertionError, torch.cuda.OutOfMemoryError, KeyboardInterrupt, TypeError, IndexError, ValueError):
         raise                                   # pipeline bugs and OOM stop the shard (restart resumes)
     except Exception as e:                      # audit item 10: a failed generation is an (empty) output, counted
-        state["delta"] = None; GEN_ERRORS.append(type(e).__name__)
+        msg = str(e)[:160]
+        if any(w in msg.lower() for w in FATAL_WORDS):
+            raise                               # GPU / CUDA-context faults are never recorded as outputs
+        ERR_STATE["total"] += 1; ERR_STATE["row"] += 1
+        if ERR_STATE["total"] > MAX_SHARD_ERRORS or ERR_STATE["row"] > MAX_ERRORS_IN_ROW:
+            raise SystemExit(f"too many generation errors in this shard ({ERR_STATE['total']}); stopping, not recording")
+        state["delta"] = None; GEN_ERRORS.append(dict(key=key, type=type(e).__name__, msg=msg))
         return ""
+    ERR_STATE["row"] = 0
     if delta is not None: assert state["applied"], "steering hook did not fire"
     state["delta"] = None
     return t
@@ -194,14 +210,14 @@ try:
         if a.cond == "othermap":
             rec["maps_used"] = other_maps(fired); rec["no_valid_control"] = bool(fired) and not rec["maps_used"]
         if a.split in ("val", "train"):
-            rec["baseline"] = gen_with(inp, pos, None)
+            rec["baseline"] = gen_with(inp, pos, None, "baseline")
         if a.save_feats:
             feats[i] = (state["cap"]["l3"].numpy(), state["cap"]["l31"])
         if a.cond == "prompt":                      # prompting has no lambda: one generation, stored under each lambda key
             rec["targets"] = fired
             if fired and lams:
                 pinp, ppos, _ = prepare(s, PROMPT_EXTRA.format(", ".join(p.lower() for p in fired)))
-                t = gen_with(pinp, ppos, None)
+                t = gen_with(pinp, ppos, None, "prompt")
                 for lam in lams: rec["texts"][str(lam)] = t
             lams_here = []
         else:
@@ -210,7 +226,7 @@ try:
             delta, targets = condition_delta(a.cond, state["cap"]["l3"], fired, comp, lam, i)
             rec["targets"] = targets
             if delta is not None:
-                rec["texts"][str(lam)] = gen_with(inp, pos, delta); rec["delta_norm"][str(lam)] = float(delta.norm())
+                rec["texts"][str(lam)] = gen_with(inp, pos, delta, str(lam)); rec["delta_norm"][str(lam)] = float(delta.norm())
         rec["sec"] = round(time.time() - t1, 3); rec["gen_errors"] = list(GEN_ERRORS); GEN_ERRORS.clear()
         if a.model == "3b" and os.path.exists(TMP): os.remove(TMP)          # temp image deleted after each study
         if a.crash_after and n == a.crash_after:                            # simulated kill in the middle of a write

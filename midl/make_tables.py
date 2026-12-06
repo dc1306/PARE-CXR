@@ -17,6 +17,21 @@ NAMES = {"baseline": "Baseline", "pare_raw": "PARE (raw)", "pare_merged": "PARE 
          "mean_merged": "Mean shift", "random_merged": "Random shift", "nogate_merged": "No gate",
          "othermap_merged": "Other pathology's map", "prompt_merged": "Probe-gated prompting",
          "pare_alltoken_merged": "PARE, all-token probe (8B)"}
+FINAL = not (a.partial or a.dryrun)
+if FINAL:                                    # paper tables: nothing may silently drop out
+    assert set(J) == {"8b", "3b"}, "final tables need both models"
+    for m in J:
+        assert J[m]["split"] == "test" and J[m]["n"] == 2255 and not J[m]["partial"], f"{m}: not a final test evaluation"
+        need = ["baseline", "pare_raw", "pare_merged", "probe_template"] + [f"{c}_{v}" for c in ("mean", "random", "nogate",
+                "othermap", "prompt") for v in ("raw", "merged")] + (["pare_alltoken_raw", "pare_alltoken_merged"] if m == "8b" else [])
+        miss = [k for k in need if k not in J[m]["metrics"]]
+        assert not miss, f"{m}: missing {miss}"
+import time, subprocess, hashlib
+_g = lambda *c: subprocess.run(["git", "-C", f"{PROJ}/midl_work/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+json.dump(dict(created=time.strftime("%Y-%m-%d %H:%M:%S"), commit=_g("rev-parse", "HEAD"),
+               dirty=bool(_g("status", "--porcelain", "midl", "scripts", "pare")), final=FINAL,
+               sources={m: dict(file=f"{m}_{TAG}.json", sha256=hashlib.sha256(open(f"{EV}/{m}_{TAG}.json", "rb").read()).hexdigest()[:16])
+                        for m in J}), open(f"{TD}/config.json", "w"), indent=1)
 
 
 def get(d, path):
@@ -38,11 +53,11 @@ class Table:
             if isinstance(c, tuple):              # (model, path, fmt)
                 m, path, f = c
                 s = fmt(get(J[m], path), f)
-                self.src.append(dict(file=f"{m}_{TAG}.json", path=path, fmt=f))
+                self.src.append(dict(file=f"{m}_{TAG}.json", path=path, fmt=f, row=len(self.rows), labels=[str(x) for x in cells if isinstance(x, str)]))
                 tex.append(f"\\val{{{s}}}"); md.append(s)
             elif isinstance(c, list):             # CI: [model, pathprefix] -> "lo, hi"
                 m, path = c; lo, hi = get(J[m], path + ["lo"]), get(J[m], path + ["hi"])
-                for p in ("lo", "hi"): self.src.append(dict(file=f"{m}_{TAG}.json", path=path + [p], fmt="s3"))
+                for p in ("lo", "hi"): self.src.append(dict(file=f"{m}_{TAG}.json", path=path + [p], fmt="s3", row=len(self.rows), labels=[str(x) for x in cells if isinstance(x, str)]))
                 tex.append(f"[\\val{{{lo:+.3f}}}, \\val{{{hi:+.3f}}}]"); md.append(f"[{lo:+.3f}, {hi:+.3f}]")
             else:
                 tex.append(str(c).replace("%", "\\%").replace("_", "\\_")); md.append(str(c))

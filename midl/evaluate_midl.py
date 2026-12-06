@@ -21,6 +21,9 @@ ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choice
 ap.add_argument("--allow_partial", type=int, default=0)        # 1 = progress preview only, never for the paper
 ap.add_argument("--dryrun_val", type=int, default=0)           # 1 = pipeline test on the validation λ-selection runs
 a = ap.parse_args()
+if a.allow_partial and not a.dryrun_val:
+    sys.exit("--allow_partial is only allowed with --dryrun_val (no test metrics before the runs are complete)")
+MAX_ERR_RATE = 0.005                    # RULES R12: more failed generations than this in any condition = stop
 RULES = f"{PROJ}/results_midl/RULES.md"
 SPLIT = "val" if a.dryrun_val else "test"
 RH = hashlib.sha256(open(RULES, "rb").read()).hexdigest()
@@ -59,6 +62,10 @@ if SPLIT == "val":                       # dry run: the unsteered report generat
             r = json.loads(l); base[r["i"]] = (r["study_id"], r["baseline"] or "")
     out["baseline_source"] = "validation selection runs (dry run)"
 elif a.model == "8b":
+    cs = [json.load(open(f)) for f in glob.glob(f"{W}/refit/8b/test/shard*/config_start_*.json")]
+    assert cs and all(c["args"]["generate"] == 1 and c["args"]["limit"] == 0 for c in cs), "8B baseline pass settings"
+    assert len({c["args"]["nshards"] for c in cs}) == 1 and len({c["env_lock"] for c in cs}) == 1, "8B baseline pass mixed"
+    out["baseline_pass_starts"] = [dict(commit=c["commit"], dirty=c["dirty"], env_lock=c["env_lock"], date=c["date"]) for c in cs]
     for f in glob.glob(f"{W}/refit/8b/test/shard*/records.jsonl"):
         for l in open(f):
             r = json.loads(l); assert r["i"] not in base; base[r["i"]] = (r["study_id"], r["candidate_findings"] or "")
@@ -75,7 +82,8 @@ B = [base[i][1] for i in idx]
 
 
 # ---------- condition runs ----------
-FIXED_SEEN = {}
+FIXED_SEEN, STARTS, SETTINGS = {}, [], {}
+START_KEYS = ("commit", "dirty", "torch", "cudnn_deterministic", "cudnn_benchmark", "tf32_matmul", "helpers_sha256")
 
 
 def load_run(cond):
@@ -85,7 +93,10 @@ def load_run(cond):
         dirs = [d for d in dirs if d.endswith("of03")]
     rows, nsh = {}, set()
     for d in dirs:
-        c = json.load(open(f"{d}/config.json"))["fixed"]
+        full_cfg = json.load(open(f"{d}/config.json")); c = full_cfg["fixed"]
+        for s in full_cfg["starts"]:
+            STARTS.append({k: s.get(k) for k in START_KEYS} | {"run": cond})
+        SETTINGS.setdefault(cond, {k: v for k, v in c.items() if k != "args"} | {"args": {q: w for q, w in c["args"].items() if q != "shard"}})
         if SPLIT == "test":
             assert c["lams"] == [lam] and c["comp_sha256"] == comp_hash and c["rules_sha256"] == out["rules_sha256"], f"{name}: settings differ"
         else:
@@ -137,6 +148,7 @@ bl_cls = [L.cls(b) for b in B]; bl_rrg = [L.rrg_raw(b) for b in B]
 for cond in CONDS:
     folder = cond if cond != "pare_alltoken" else "pare_alltoken"
     if not glob.glob(f"{W}/runs/{a.model}_{SPLIT}_{folder}/shard*/records.jsonl"):
+        if SPLIT == "test": raise SystemExit(f"{cond}: no test run — final evaluation needs every condition")
         print(f"{cond}: no run yet"); continue
     rows, n_missing = load_run(folder)
     raw, merged, tmpl = [], [], []
@@ -165,6 +177,8 @@ for cond in CONDS:
                 if not t.endswith("."): t += "."
                 t += " " + " ".join(add)
             tmpl.append(t if t else b)
+    if SPLIT == "test" and n_err > MAX_ERR_RATE * len(idx):
+        raise SystemExit(f"{cond}: {n_err} failed generations > {MAX_ERR_RATE:.1%} of studies (RULES R12)")
     key = "pare" if cond == "pare" else cond
     preds[f"{key}_raw"] = L.eval(raw); preds[f"{key}_merged"] = L.eval(merged)
     if cond == "pare": preds["probe_template"] = L.eval(tmpl)
@@ -214,6 +228,19 @@ for k, d in diffs.items():
     x, y = k.split("-vs-")
     ci[k] = {m: dict(delta=metrics[x][m] - metrics[y][m], lo=float(np.percentile(v, 2.5)), hi=float(np.percentile(v, 97.5)),
                      excludes_zero=bool(np.percentile(v, 2.5) > 0 or np.percentile(v, 97.5) < 0)) for m, v in d.items()}
+# provenance (audit items 5 and 11): one clean commit and identical runtime settings across every shard and condition
+import subprocess
+_g = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+commits = sorted({s["commit"] for s in STARTS}); runtime = {json.dumps({k: s[k] for k in START_KEYS if k not in ("commit", "dirty")},
+                                                                 sort_keys=True) for s in STARTS}
+if SPLIT == "test":
+    assert len(commits) == 1 and not any(s["dirty"] for s in STARTS), f"test shards come from {len(commits)} commits or dirty code"
+    assert len(runtime) == 1, "runtime settings (torch / cuDNN / TF32 / helper scripts) differ between shards"
+out["provenance"] = dict(eval_commit=_g("rev-parse", "HEAD"), eval_dirty=bool(_g("status", "--porcelain", "midl", "scripts", "pare")),
+                         run_commits=commits, n_shard_starts=len(STARTS), runtime_settings=sorted(runtime),
+                         eval_env_lock=json.load(open(f"{W}/env_lock_chexagent_env.json"))["digest"],
+                         eval_gpu=os.environ.get("CUDA_VISIBLE_DEVICES"))
+out["settings_by_condition"] = SETTINGS            # read from each run's config.json (item 5 table)
 out.update(metrics=metrics, bootstrap=dict(n=BOOT_N, seed=BOOT_SEED, unit="study", paired=True, ci="percentile 95%", results=ci),
            conditions=info, gate_rate=info.get("pare", {}).get("steered_rate"),
            study_set_sha256=hashlib.sha256(json.dumps(sids).encode()).hexdigest()[:16])
