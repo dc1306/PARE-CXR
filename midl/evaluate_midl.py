@@ -20,6 +20,7 @@ from common import W, E, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--allow_partial", type=int, default=0)        # 1 = progress preview only, never for the paper
 ap.add_argument("--dryrun_val", type=int, default=0)           # 1 = pipeline test on the validation λ-selection runs
+ap.add_argument("--supp", type=int, default=0)                 # 1 = same evaluation + extra pairs, addition counts, cached labels/texts (new file)
 a = ap.parse_args()
 if a.allow_partial and not a.dryrun_val:
     sys.exit("--allow_partial is only allowed with --dryrun_val (no test metrics before the runs are complete)")
@@ -138,7 +139,7 @@ class Lab:
     def eval(self, texts):                      # R1: clean().lower(), rrg
         return np.array([self.rrg_raw(clean(t).lower() if t else "") for t in texts], dtype=int)
 
-L = Lab()
+L = Lab(); TEXTS = {}
 for p, t in TEMPLATES.items():
     assert L.rrg_raw(clean(t).lower())[IDX[p]] == 1, f"template for {p} not CheXbert-positive"
 ref = ref_labels(SPLIT, man)[idx]
@@ -181,7 +182,8 @@ for cond in CONDS:
         raise SystemExit(f"{cond}: {n_err} failed generations > {MAX_ERR_RATE:.1%} of studies (RULES R12)")
     key = "pare" if cond == "pare" else cond
     preds[f"{key}_raw"] = L.eval(raw); preds[f"{key}_merged"] = L.eval(merged)
-    if cond == "pare": preds["probe_template"] = L.eval(tmpl)
+    TEXTS[f"{key}_raw"], TEXTS[f"{key}_merged"] = raw, merged
+    if cond == "pare": preds["probe_template"] = L.eval(tmpl); TEXTS["probe_template"] = tmpl
     info[cond] = dict(n_records=len(rows), n_missing=n_missing, n_steered=n_steer, steered_rate=n_steer / len(idx),
                       n_empty_steered=n_empty, n_generation_errors=n_err, n_no_valid_control=n_noctl,
                       merger_actions=dict(acts), sec_per_study=float(np.mean(secs)) if secs else None)
@@ -214,7 +216,9 @@ metrics = {k: full(v, ref) for k, v in preds.items()}
 pairs = [(k, "baseline") for k in preds if k != "baseline"]
 pairs += [(k, "pare_merged") for k in preds if k not in ("baseline", "pare_merged", "pare_raw") and "pare_merged" in preds]
 pairs += [(k, "pare_raw") for k in preds if k.endswith("_raw") and k != "pare_raw" and "pare_raw" in preds]
-cnt = {k: counts(v, ref) for k, v in preds.items()}
+if a.supp:                       # extra pairs only; the resampled study indices (and so all other CIs) are unchanged
+    pairs += [(k, "pare_merged") for k in ("baseline", "pare_raw") if k in preds and "pare_merged" in preds]
+cnt ={k: counts(v, ref) for k, v in preds.items()}
 rng = np.random.default_rng(BOOT_SEED); n = len(ref)
 MET = ["macro_5", "micro_5", "macro_13", "macro_14", "micro_14"]
 diffs = {f"{x}-vs-{y}": {m: [] for m in MET} for x, y in pairs}
@@ -245,7 +249,28 @@ out.update(metrics=metrics, bootstrap=dict(n=BOOT_N, seed=BOOT_SEED, unit="study
            conditions=info, gate_rate=info.get("pare", {}).get("steered_rate"),
            study_set_sha256=hashlib.sha256(json.dumps(sids).encode()).hexdigest()[:16])
 os.makedirs(f"{PROJ}/results_midl/eval", exist_ok=True)
-fn = f"{PROJ}/results_midl/eval/{a.model}_{SPLIT}{'_PARTIAL' if a.allow_partial else ''}{'_DRYRUN' if a.dryrun_val else ''}.json"
+if a.supp:
+    # additions relative to the baseline report (labels that turn 0 -> 1), and whether the reference confirms them
+    S5i = np.array(S5); add = {}
+    for k in preds:
+        if k == "baseline": continue
+        new = (preds[k] == 1) & (preds["baseline"] == 0)
+        d = {}
+        for scope, cols in (("steer5", S5i), ("all14", np.arange(14))):
+            nk = new[:, cols]; rk = ref[:, cols]
+            d[scope] = dict(n_added=int(nk.sum()), n_confirmed=int((nk & (rk == 1)).sum()),
+                            n_ref_negative_flipped=int((nk & (rk == 0)).sum()),
+                            n_removed=int(((preds[k] == 0) & (preds["baseline"] == 1))[:, cols].sum()),
+                            n_studies_with_addition=int(nk.any(1).sum()))
+            d[scope]["precision_of_additions"] = d[scope]["n_confirmed"] / d[scope]["n_added"] if d[scope]["n_added"] else None
+        d["per_pathology"] = {p: dict(n_added=int(new[:, IDX[p]].sum()), n_confirmed=int((new[:, IDX[p]] & (ref[:, IDX[p]] == 1)).sum()))
+                              for p in STEER_5}
+        add[k] = d
+    out["additions_vs_baseline"] = add
+    C = f"{W}/eval_cache"; os.makedirs(C, exist_ok=True)           # per-study data stays inside midl_work, never printed
+    np.savez_compressed(f"{C}/{a.model}_{SPLIT}_labels.npz", ref=ref, **preds)
+    json.dump(dict(study_index=idx, texts=TEXTS | {"baseline": B}), open(f"{C}/{a.model}_{SPLIT}_texts.json", "w"))
+fn = f"{PROJ}/results_midl/eval/{a.model}_{SPLIT}{'_PARTIAL' if a.allow_partial else ''}{'_DRYRUN' if a.dryrun_val else ''}{'_SUPP' if a.supp else ''}.json"
 json.dump(out, open(fn, "w"), indent=1)
 for k in preds: print(f"{k:22s} macro5 {metrics[k]['macro_5']:.4f} micro14 {metrics[k]['micro_14']:.4f}")
 print("saved", fn)
