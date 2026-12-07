@@ -19,6 +19,7 @@ for k, d in [("--model", None), ("--split", None), ("--cond", "pare"), ("--lams"
     ap.add_argument(k, default=d)
 ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshards", type=int, default=1)
 ap.add_argument("--limit", type=int, default=0)
+ap.add_argument("--steer_layer", type=int, default=3)    # RULES_extras X1 (validation only); main = 3
 ap.add_argument("--crash_after", type=int, default=0)      # audit item 9 test only: simulate a kill mid-write
 ap.add_argument("--save_feats", type=int, default=0)       # audit: save captured features (train check only)
 a = ap.parse_args()
@@ -60,7 +61,7 @@ compf = a.comp or f"{W}/refit/components_{a.model}.pkl"
 FIXED = dict(args={k: v for k, v in vars(a).items() if k not in ("crash_after",)}, lams=lams, comp_file=compf,
              comp_sha256=hashlib.sha256(open(compf, "rb").read()).hexdigest()[:16], rules_sha256=rules_hash,
              env_lock=json.load(open(f"{W}/env_lock_{'chexagent_env' if a.model == '8b' else 'chexagent3b'}.json"))["digest"],
-             steer_layer=3, probe_layer=31, n_vis=comp["n_vis"], prompt_extra=PROMPT_EXTRA if a.cond == "prompt" else None)
+             steer_layer=a.steer_layer, probe_layer=31, n_vis=comp["n_vis"], prompt_extra=PROMPT_EXTRA if a.cond == "prompt" else None)
 cfgp = f"{od}/config.json"
 if os.path.exists(cfgp):                                 # a resume must use exactly the same settings
     old = json.load(open(cfgp))
@@ -166,7 +167,9 @@ def cap31(m, i, o):
             vis = h[0, state["pos"].to(h.device), :].detach().float()
             state["cap"]["l31"] = (vis.mean(0) if a.probe == "visual" else h[0].detach().float().mean(0)).cpu().numpy()
     return o
-dec[3].register_forward_hook(cap3); dec[31].register_forward_hook(cap31)
+dec[a.steer_layer].register_forward_hook(cap3); dec[31].register_forward_hook(cap31)
+assert a.steer_layer == comp.get("steer_layer", 3), "components were fitted for a different steering layer"
+if a.split == "test": assert a.steer_layer == 3 and comp.get("pca_dims", 128) == 128, "extras are validation only"
 
 FATAL_WORDS = ("cuda", "cublas", "cudnn", "out of memory", "nccl", "device-side", "illegal memory")
 MAX_SHARD_ERRORS, MAX_ERRORS_IN_ROW = 3, 2
