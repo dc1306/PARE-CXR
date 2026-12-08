@@ -1,13 +1,12 @@
-"""Appendix statistics (patient bootstrap, probe, tertiles, per-label F1), aggregates only -> results_midl/summary_extras.md
-1. Patient-clustered paired bootstrap (5,000, seed 2027) of every main F1 CI; list every significance mark that changes
-   vs the study-level bootstrap.  2. Test probe AUROC per steered pathology; share of the baseline's false negatives the
-   gate flags.  4. 14-label F1.  5. Additions per pathology and method.  6. CI of (top-tertile addition confirmation −
-   baseline confirmation), 8B, study- and patient-level.  8. Wall-clock seconds per study from the run records."""
+"""Appendix statistics on the test set -> results_midl/summary_extras.md and eval/summary_extras.json (aggregates only):
+patient-clustered paired bootstrap (5,000, seed 2027) of every main F1 comparison and the marks that change vs the study
+bootstrap; probe AUROC and the share of baseline false negatives the gate flags; 14-label F1; additions per pathology
+and method; top-tertile addition confirmation minus baseline confirmation (study and patient CIs); seconds per study."""
 import os, sys, json, glob
 import numpy as np
 from sklearn.metrics import roc_auc_score
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ, STEER_5, L14, IDX, load_manifest
+from common import RES, CACHE, W, STEER_5, L14, IDX, load_manifest
 
 ALL_13 = [l for l in L14 if l != "No Finding"]
 S5, A13 = [IDX[l] for l in STEER_5], [IDX[l] for l in ALL_13]
@@ -89,7 +88,7 @@ for m in ("8b", "3b"):
         md.append(f"| {NAMES[k]} | " + " | ".join(cell(pp[p]["n_added"], pp[p]["n_confirmed"]) for p in STEER_5) +
                   f" | {cell(a5['n_added'], a5['n_confirmed'])} |")
     md.append("")
-    # ---------- 6. top tertile minus baseline confirmation (both models; 8B requested) ----------
+    # ---------- 6. top tertile minus baseline confirmation ----------
     mer = Z["pare_merged"]; thr = json.load(open(f"{W}/refit/fit_{m}.json"))["thresholds"]
     add_s, add_c, add_u = [], [], []
     for r_i, i in enumerate(idx):

@@ -1,13 +1,13 @@
-"""Merger diagnostic on the MIDL TEST outputs (aggregates only) -> results_midl/diag_merger.md
-For every merged condition and both models, re-runs the paper merger's logic step by step (an instrumented copy of
+"""Merger diagnostic on the test outputs -> results_midl/diag_merger_<model>.{md,json} (aggregates only).
+For every merged condition, re-runs the merger step by step (an instrumented copy of
 pare.safe_merger.safe_merge_negation_aware; the merged text is asserted identical to the evaluated one) to recover
-which chunk was appended for which pathology, then measures each appended chunk with a markup-aware sentence splitter:
-appends per pathology, % with >1 sentence, mean sentences, % repeating a baseline sentence, % containing a negation,
-% containing markup. Usage: diag_merger.py --model {8b,3b}  (GPU for CheXbert)."""
+which sentence was appended for which pathology, then reports per pathology: appends, sentences per append, % repeating
+a baseline sentence, % with a negation, % with markup, side/size stated and agreement (RULES_extras X3), confirmations.
+Usage: diag_merger.py --model {8b,3b}  (GPU for CheXbert)."""
 import os, sys, re, json, glob, argparse, importlib.util
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ, REPO, STEER_5, IDX, load_manifest, clean
+from common import RES, CACHE, MERGER, W, REPO, STEER_5, IDX, load_manifest
 from sidesize_rules import parse
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); a = ap.parse_args()
 spec = importlib.util.spec_from_file_location("safe_merger", f"{REPO}/pare/safe_merger.py")

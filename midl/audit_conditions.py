@@ -1,21 +1,20 @@
-"""Audit item 5, checked by code: every condition differs from PARE only in its one manipulated factor.
-(a) The exact steer.py command line of every test job (rebuilt by queue_test.build_jobs) is compared field by field.
+"""Checks that every condition differs from PARE only in its one manipulated factor.
+(a) The steer.py command line of every test job (test_jobs.build_jobs) is compared field by field.
 (b) The displacement and merger targets of every condition are recomputed from the components on 20 training studies
-    and compared with PARE's definition. (c) A settings table is written to results_midl/audit_conditions.md.
-CPU only, no test data. usage: audit_conditions.py --model {8b,3b}; exit 1 on failure."""
-import os, sys, json, glob, pickle, argparse, itertools
+    and compared with PARE's definition. (c) A settings table is written to results_midl/audit_conditions_<model>.md.
+CPU only, no test data. Usage: audit_conditions.py --model {8b,3b}; exit 1 on failure."""
+import os, sys, glob, pickle, argparse, itertools
 import numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import TOOLS; sys.path.insert(0, TOOLS)
 from common import W, D3B, PROJ, STEER_5, condition_delta, displacement, random_like, other_maps, load_manifest, findings_idx
-import queue_test
+import test_jobs
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); a = ap.parse_args()
 comp = pickle.load(open(f"{W}/refit/components_{a.model}.pkl", "rb")); mm = comp["monge_maps"]
 ok, rows = True, []
 
 # (a) command lines
-jobs = [j for j in queue_test.build_jobs() if j[1] == a.model]
+jobs = [j for j in test_jobs.build_jobs() if j[1] == a.model]
 def parse(args):
     d = {args[k][2:]: args[k + 1] for k in range(0, len(args), 2)}; return d
 by = {}
@@ -24,7 +23,7 @@ for name, model, script, args in jobs:
     by.setdefault((d["cond"], d.get("probe", "visual")), []).append(d)
 ref = by[("pare", "visual")]
 for (cond, probe), lst in sorted(by.items()):
-    assert len(lst) == queue_test.NSH and sorted(int(d["shard"]) for d in lst) == list(range(queue_test.NSH))
+    assert len(lst) == test_jobs.NSH and sorted(int(d["shard"]) for d in lst) == list(range(test_jobs.NSH))
     diff = set()
     for d, r in zip(sorted(lst, key=lambda x: x["shard"]), sorted(ref, key=lambda x: x["shard"])):
         diff |= {k for k in set(d) | set(r) if d.get(k) != r.get(k)}

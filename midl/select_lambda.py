@@ -1,6 +1,6 @@
 """R5: select lambda on the 400 validation studies (raw steered reports, macro-F1 over the 5 steered labels).
 Prints the curve (aggregates) and the selected value; writes selection/selected_lambda.json and results_midl/lambda_selection_<model>.md.
-usage: select_lambda.py --model {8b,3b}"""
+Usage: select_lambda.py --model {8b,3b}"""
 import os, sys, json, glob, argparse, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

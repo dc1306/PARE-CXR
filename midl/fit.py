@@ -1,6 +1,6 @@
-"""Refit probes, thresholds and Gaussian transport maps (RULES.md R1-R4). Prints aggregates only.
+"""Fits the probes, thresholds and Gaussian transport maps (RULES R1-R4). Prints aggregates only.
 
-usage: fit.py --model {8b,3b} [--steer_layer_feats PATH] (default features: 8B new pass, 3B saved features)
+Usage: fit.py --model {8b,3b} [--pca 128] [--tag T]   (features: 8B from gen_features_8b.py, 3B from scripts/04-05)
 Output: midl_work/refit/components_<model>.pkl and fit_<model>.json (aggregates)."""
 import os, sys, json, time, glob, pickle, argparse, gc
 import numpy as np

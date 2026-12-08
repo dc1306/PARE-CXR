@@ -2,7 +2,7 @@
 Features per study: L3 visual tokens (128 x 4096, fp16), L31 visual mean (4096), L31 all-token mean (4096).
 Sharded + resumable (chunk of 50 = checkpoint). Prints progress counts and timing only.
 
-usage: gen_features_8b.py --split {train,val,test} --shard K --nshards N [--generate 0/1] [--limit 20] [--out DIR]"""
+Usage: gen_features_8b.py --split {train,val,test} --shard K --nshards N [--generate 0/1] [--limit 20] [--out DIR]"""
 import os, sys, json, time, argparse, glob
 import numpy as np, torch
 from PIL import Image

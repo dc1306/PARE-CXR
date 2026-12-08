@@ -1,4 +1,4 @@
-"""Supplementary aggregates (comparisons, additions, gate rates) -> results_midl/supp_report.md
+"""Supplementary aggregates (comparisons, additions, gate rates) -> results_midl/supp_report.md and eval/gate_rates.json.
 1. Every condition: Steer-5 (macro), All-13 (macro), Micro-14 with paired 95% CI vs baseline and vs PARE merged.
 2. Additions vs baseline (labels turning positive) for PARE merged, mean shift, prompting, probe+template.
 3. Gate rate and reference-positive rate per pathology, validation (400 subset and all 1,207) vs test.
@@ -7,7 +7,7 @@ Also verifies that the supplement re-run reproduces every main metric exactly.""
 import os, sys, json, glob
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ, STEER_5, IDX, load_manifest, findings_idx, val_subset, ref_labels
+from common import RES, W, STEER_5, IDX, load_manifest, findings_idx, val_subset, ref_labels
 
 EV = f"{RES}/eval"; GJ = {}
 NAMES = [("baseline", "Baseline"), ("pare_raw", "PARE raw"), ("pare_merged", "PARE merged"), ("mean_merged", "Mean shift"),

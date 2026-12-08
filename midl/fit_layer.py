@@ -2,8 +2,8 @@
 Probes, thresholds and gate are copied unchanged from the main components; the map fitting below is a verbatim copy
 of fit.py (same studies, TP/FN, scaler, PCA 128, Ledoit-Wolf, seeds, 3B token cap). Training features at the new
 layer are extracted on the fly (model forward on the training studies the fit uses; same prompt and visual positions
-as the main pipeline). Prints aggregates only. usage: fit_layer.py --model {8b,3b} --layer L"""
-import os, sys, json, glob, pickle, argparse, gc, time
+as the main pipeline). Prints aggregates only. Usage: fit_layer.py --model {8b,3b} --layer L"""
+import os, sys, json, pickle, argparse, gc, time
 import numpy as np, torch
 from PIL import Image
 from sklearn.preprocessing import StandardScaler
@@ -11,7 +11,7 @@ from sklearn.decomposition import PCA
 from sklearn.covariance import LedoitWolf
 from scipy.linalg import sqrtm, inv
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, D3B, STEER_5, IDX, load_manifest, findings_idx, ref_labels, file_hash
+from common import W, STEER_5, IDX, load_manifest, findings_idx, ref_labels, file_hash
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--layer", type=int, required=True); a = ap.parse_args()

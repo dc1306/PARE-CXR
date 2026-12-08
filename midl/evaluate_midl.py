@@ -1,7 +1,7 @@
-"""ONE evaluation for the MIDL test runs of one model (RULES R1, R6, R8, A2, A3). Prints aggregates only.
+"""Evaluation of the test runs of one model (RULES R1, R6, R8, A2, A3). Prints aggregates only.
 Writes results_midl/eval/<model>_test.json (numbers only). Tables come from make_tables.py, checked by check_tables.py.
 
-usage: evaluate_midl.py --model {8b,3b} [--allow_partial 0]
+Usage: evaluate_midl.py --model {8b,3b} [--supp 1]
 - Test outputs are read only if midl_work/AUDIT_PASSED exists and RULES.md matches its frozen hash.
 - Study set = all 2,255 test studies with findings, in manifest order; every condition is asserted to cover exactly
   this set (no duplicates); a failed/empty generation is an output (empty text -> all labels 0), never dropped.
@@ -15,7 +15,7 @@ import os, sys, json, glob, hashlib, argparse, time, importlib.util
 from collections import Counter
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, REPO, W, D3B, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings_idx, ref_labels, file_hash
+from common import RES, CACHE, MERGER, REPO, W, D3B, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings_idx, ref_labels
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--allow_partial", type=int, default=0)        # 1 = progress preview only, never for the paper
@@ -104,7 +104,7 @@ def load_run(cond):
         else:
             assert lam in c["lams"] and c["comp_sha256"] == comp_hash, f"{name}: settings differ"
         assert c["args"]["split"] == SPLIT and not c["args"]["limit"]
-        # audit item 5 after the runs: all fixed settings equal PARE's, except the one manipulated factor
+        # all fixed settings equal PARE's, except the one manipulated factor
         strip = lambda x: {k: (v if k != "args" else {q: w for q, w in v.items() if q not in ("cond", "probe", "shard")})
                            for k, v in x.items() if k != "prompt_extra"}
         FIXED_SEEN.setdefault(SPLIT, strip(c))
@@ -233,7 +233,7 @@ for k, d in diffs.items():
     x, y = k.split("-vs-")
     ci[k] = {m: dict(delta=metrics[x][m] - metrics[y][m], lo=float(np.percentile(v, 2.5)), hi=float(np.percentile(v, 97.5)),
                      excludes_zero=bool(np.percentile(v, 2.5) > 0 or np.percentile(v, 97.5) < 0)) for m, v in d.items()}
-# provenance (audit items 5 and 11): one clean commit and identical runtime settings across every shard and condition
+# provenance: one clean commit and identical runtime settings across every shard and condition
 import subprocess
 _g = lambda *c: subprocess.run(["git", "-C", f"{REPO}", *c], capture_output=True, text=True).stdout.strip()
 commits = sorted({s["commit"] for s in STARTS}); runtime = {json.dumps({k: s[k] for k in START_KEYS if k not in ("commit", "dirty")},
@@ -245,7 +245,7 @@ out["provenance"] = dict(eval_commit=_g("rev-parse", "HEAD"), eval_dirty=bool(_g
                          run_commits=commits, n_shard_starts=len(STARTS), runtime_settings=sorted(runtime),
                          eval_env_lock=json.load(open(f"{W}/env_lock_chexagent_env.json"))["digest"],
                          eval_gpu=os.environ.get("CUDA_VISIBLE_DEVICES"))
-out["merger"] = MERGER; out["settings_by_condition"] = SETTINGS            # read from each run's config.json (item 5 table)
+out["merger"] = MERGER; out["settings_by_condition"] = SETTINGS            # read from each run's config.json
 out.update(metrics=metrics, bootstrap=dict(n=BOOT_N, seed=BOOT_SEED, unit="study", paired=True, ci="percentile 95%", results=ci),
            conditions=info, gate_rate=info.get("pare", {}).get("steered_rate"),
            study_set_sha256=hashlib.sha256(json.dumps(sids).encode()).hexdigest()[:16])

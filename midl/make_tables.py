@@ -1,10 +1,10 @@
-"""All paper tables from results_midl/eval/{8b,3b}_test.json -> results_midl/tables/*.tex and *.md (audit item 12).
+"""All paper tables from results_midl/eval/{8b,3b}_test.json -> results_midl/tables/*.tex and *.md.
 Every number in the LaTeX is written as \\val{...}; a sidecar <table>.sources.json lists, in order, the JSON file,
 key path and format of each number, so check_tables.py can re-derive every cell independently.
-usage: make_tables.py [--partial 0]"""
+Usage: make_tables.py"""
 import os, sys, json, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, REPO, PROJ, STEER_5
+from common import RES, REPO, STEER_5
 
 ap = argparse.ArgumentParser(); ap.add_argument("--partial", type=int, default=0); ap.add_argument("--dryrun", type=int, default=0); a = ap.parse_args()
 SUF = "_PARTIAL" if a.partial else ""

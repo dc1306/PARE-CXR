@@ -1,4 +1,4 @@
-"""Audit item 2: subject (patient) and study overlap across train / val / test. Counts only."""
+"""Patient and study overlap across train / val / test (must be zero). Counts only."""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load_manifest, findings_idx, PROJ

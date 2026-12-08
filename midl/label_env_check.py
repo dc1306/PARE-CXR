@@ -1,7 +1,7 @@
-"""Second review finding 6: do the two conda environments give identical CheXbert labels?
+"""Checks that the two conda environments give identical CheXbert labels.
 Labels, in the current environment, (a) the reference findings of all validation studies and (b) the 3B and 8B
 validation baseline + steered reports at the selected λ; saves midl_work/labelcheck/<env>.npy.
-With --compare, compares the two saved arrays and the cached validation reference labels. Prints counts only."""
+With --compare, compares the two saved arrays and the cached validation reference labels. Prints counts only. Usage: label_env_check.py [--compare 1]"""
 import os, sys, json, glob, argparse
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

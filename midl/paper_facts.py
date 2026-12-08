@@ -1,11 +1,11 @@
-"""Paper-value checks and compute cost (aggregates only) -> results_midl/paper_facts.md
+"""Paper-value checks and compute cost (aggregates only) -> results_midl/paper_facts.md.
 Counts studies, tokens, maps, fitted values, training-partition share; GPU time of training-report generation +
 feature extraction (8B; per-study seconds in the run records and wall-clock from file times), and probe/map fitting
 (fit json 'created' = start, file time = end)."""
 import os, sys, json, glob, pickle, time
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, PROJ, STEER_5, L14, IDX, load_manifest, findings_idx, ref_labels, mimic_split_csv
+from common import W, PROJ, L14, IDX, load_manifest, findings_idx, ref_labels, mimic_split_csv
 
 md = ["# Paper facts (verified from files; aggregates only)", ""]
 tr, va = load_manifest("train"), load_manifest("val")

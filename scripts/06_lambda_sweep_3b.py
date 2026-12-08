@@ -54,7 +54,6 @@ LABELS_14 = [
     "Support Devices",
     "No Finding",
 ]
-ALL_13 = [l for l in LABELS_14 if l != "No Finding"]
 
 LOG_FILE = EXP_DIR / "lambda_sweep.log"
 

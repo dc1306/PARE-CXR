@@ -1,6 +1,6 @@
-"""Audit (reviewer blocker 3 + minor 19): the unsteered generation and features from steer.py must equal the baseline
+"""Checks that the unsteered generation and features from steer.py equal the baseline
 path used for training/test (8B: Stage A pass via generate(); 3B: saved original baseline + features), on 20 training
-studies. Prints counts and max differences only. usage: check_train_baseline.py --model {8b,3b}; exit 1 on failure."""
+studies. Prints counts and max differences only. Usage: check_train_baseline.py --model {8b,3b}; exit 1 on failure."""
 import os, sys, json, glob, argparse
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,7 +46,7 @@ else:
             d31 = max(d31, float(np.abs(F[i][1] - np.asarray(pr[i], np.float32)).max()))
     res["n_reference_found"] = len(rows)
 res.update(same_text=same_text, l3_max_abs_diff=d3, l31_max_abs_diff=d31)
-# reports must be identical; features: 3B bit-identical expected (0d); 8B: generate() first call vs plain forward, report
+# reports must be identical; features: 3B bit-identical; 8B within 1e-2 (generate() first call vs plain forward)
 ok = res["n_records"] == 20 and res["n_feats"] == 20 and res["n_reference_found"] == 20 and same_text == 20
 if a.model == "3b": ok &= d3 == 0.0 and d31 == 0.0
 else: ok &= res["n_reference_feats"] == 20 and d3 <= 1e-2 and d31 <= 1e-2

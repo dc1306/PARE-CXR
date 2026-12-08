@@ -1,9 +1,9 @@
-"""Patient-clustered paired bootstrap (5,000, seed 2027) for RadGraph-F1 partial, from the cached annotations
-(no model run). Appends a table to results_midl/summary_extras.md. Aggregates only. Run with env_radgraph python."""
+"""Patient-clustered paired bootstrap (5,000, seed 2027) for RadGraph-F1 partial, from the cached annotations (no model
+run) -> results_midl/radgraph_cluster.md and eval/radgraph_patient_ci.json. Aggregates only. Environment: pare-radgraph."""
 import os, sys, json, pickle, hashlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ, load_manifest, clean
+from common import RES, CACHE, W, load_manifest, clean
 from radgraph.rewards import compute_reward
 ann = pickle.load(open(f"{W}/eval_cache/radgraph_annotations.pkl", "rb")); key = lambda t: hashlib.sha256(t.encode()).hexdigest()
 te = load_manifest("test")

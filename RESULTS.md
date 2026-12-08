@@ -1,5 +1,7 @@
 # Detailed results
 
+> These are the results of the earlier (ISBI 2027) version, kept for the record. The MIDL 2027 results are produced by the scripts in midl/ (see README).
+
 Full results for the paper, on the 2,000-study MIMIC-CXR test cohort (see the README, step 9).
 All numbers are produced by `scripts/09_evaluate.py`. Labels come from CheXbert, with uncertain
 mentions counted as positive.

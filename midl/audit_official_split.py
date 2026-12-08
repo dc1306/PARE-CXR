@@ -1,10 +1,10 @@
-"""Audit (review minor 25): do the train / val / test manifests belong to the official MIMIC-CXR-JPG split
-(train / validate / test)? Reads the official split csv inside the data folder; prints counts only."""
-import os, sys, glob, json
+"""Checks that the train / val / test manifests belong to the official MIMIC-CXR-JPG split (train / validate / test).
+Reads the official split csv; prints counts only."""
+import os, sys, json
 import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load_manifest, PROJ
-from common import mimic_split_csv; cands = [mimic_split_csv()]
+from common import load_manifest, PROJ, mimic_split_csv
+cands = [mimic_split_csv()]
 assert len(cands) == 1, f"expected one split csv, found {len(cands)}"
 sp = pd.read_csv(cands[0]).drop_duplicates("study_id").set_index("study_id")["split"]
 res = {}
