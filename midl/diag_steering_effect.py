@@ -1,4 +1,4 @@
-"""Diagnostic requested by Darsh (2026-12-06): from the EXISTING validation λ-selection runs only (no tuning, no rule
+"""Steering-effect diagnostic: from the EXISTING validation λ-selection runs only (no tuning, no rule
 change), at the selected λ per model: (1) share of gated studies whose steered report differs from the baseline;
 (2) per steered pathology (studies where it was a steering target): how often raw steering adds a finding the reference
 has (correct add), adds one it does not have (wrong add), removes one the baseline had correctly (harmful removal),

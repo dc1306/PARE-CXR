@@ -1,4 +1,4 @@
-"""Darsh's request of 2026-12-07 (aggregates only) -> results_midl/supp_report.md
+"""Supplementary aggregates (comparisons, additions, gate rates) -> results_midl/supp_report.md
 1. Every condition: Steer-5 (macro), All-13 (macro), Micro-14 with paired 95% CI vs baseline and vs PARE merged.
 2. Additions vs baseline (labels turning positive) for PARE merged, mean shift, prompting, probe+template.
 3. Gate rate and reference-positive rate per pathology, validation (400 subset and all 1,207) vs test.

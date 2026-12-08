@@ -14,3 +14,8 @@ __pycache__/
 
 # machine-specific paths (MIDL code)
 midl/local_paths.py
+*.npz
+*.jsonl
+*.pt
+*.pdf
+*.parquet

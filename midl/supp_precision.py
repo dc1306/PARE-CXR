@@ -1,4 +1,4 @@
-"""Darsh's follow-up (2026-12-07), test, aggregates only; appended to results_midl/supp_report.md.
+"""Addition-precision context (test, aggregates only); appended to results_midl/supp_report.md.
 A. Context: precision of the BASELINE's own positive Steer-5 labels (share confirmed by the reference), pooled and per
    pathology, next to the precision of PARE merged's additions per pathology.
 B. PARE merged: precision of appended findings (label 0 in baseline -> 1 in merged) on FIRED pathologies, split by the

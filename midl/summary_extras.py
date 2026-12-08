@@ -1,4 +1,4 @@
-"""Darsh's paper request (2026-12-07), aggregates only -> results_midl/summary_extras.md
+"""Appendix statistics (patient bootstrap, probe, tertiles, per-label F1), aggregates only -> results_midl/summary_extras.md
 1. Patient-clustered paired bootstrap (5,000, seed 2027) of every main F1 CI; list every significance mark that changes
    vs the study-level bootstrap.  2. Test probe AUROC per steered pathology; share of the baseline's false negatives the
    gate flags.  4. 14-label F1.  5. Additions per pathology and method.  6. CI of (top-tertile addition confirmation −
