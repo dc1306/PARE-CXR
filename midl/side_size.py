@@ -10,7 +10,7 @@ Agreement is computed over studies where BOTH reference and output mention p pos
 import os, re, sys, json
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, PROJ, STEER_5, load_manifest, findings_idx
+from common import RES, CACHE, MERGER, W, PROJ, STEER_5, load_manifest, findings_idx
 
 KEY = {"Atelectasis": r"atelecta", "Cardiomegaly": r"cardiomegaly|heart (?:size )?(?:is |appears )?(?:mildly |moderately |severely )?enlarged|enlarged (?:cardiac|heart)|cardiac (?:silhouette|size) (?:is )?(?:mildly |moderately |severely )?enlarged",
        "Consolidation": r"consolidat", "Edema": r"edema", "Pleural Effusion": r"effusion"}
@@ -40,7 +40,7 @@ md = ["# Side / size agreement with the reference (test, rule-based; RULES_extra
       "the studies where both also state a side (size); 'stated' = share of both-positive studies where the output states it",
       "while the reference does. Cardiomegaly has no side; its size column uses severity words.", ""]
 for m in ("8b", "3b"):
-    T = json.load(open(f"{W}/eval_cache/{m}_test_texts.json")); idx = T["study_index"]
+    T = json.load(open(f"{CACHE}/{m}_test_texts.json")); idx = T["study_index"]
     assert idx == findings_idx(te)
     R = [te[i]["section_findings"] for i in idx]
     md += [f"## {m.upper()}", "", "| Pathology | Condition | both positive | side: both stated | side agree | side stated by output | size: both stated | size agree | size stated by output |",
@@ -57,5 +57,5 @@ for m in ("8b", "3b"):
                       f"{f(sum(bool(o[1]) for r, o in rs), len(rs))} | {len(sz)} | {f(sum(r[2] == o[2] for r, o in sz), len(sz))} | "
                       f"{f(sum(bool(o[2]) for r, o in rz), len(rz))} |")
     md.append("")
-open(f"{PROJ}/results_midl/side_size.md", "w").write("\n".join(md) + "\n")
+open(f"{RES}/side_size.md", "w").write("\n".join(md) + "\n")
 print("written results_midl/side_size.md")

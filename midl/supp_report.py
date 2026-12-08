@@ -7,9 +7,9 @@ Also verifies that the supplement re-run reproduces every main metric exactly.""
 import os, sys, json, glob
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, PROJ, STEER_5, IDX, load_manifest, findings_idx, val_subset, ref_labels
+from common import RES, CACHE, MERGER, W, PROJ, STEER_5, IDX, load_manifest, findings_idx, val_subset, ref_labels
 
-EV = f"{PROJ}/results_midl/eval"
+EV = f"{RES}/eval"
 NAMES = [("baseline", "Baseline"), ("pare_raw", "PARE raw"), ("pare_merged", "PARE merged"), ("mean_merged", "Mean shift"),
          ("random_merged", "Random shift"), ("nogate_merged", "No gate"), ("othermap_merged", "Other map"),
          ("prompt_merged", "Prompting"), ("probe_template", "Probe + template"), ("pare_alltoken_merged", "8B all-token probe")]
@@ -73,5 +73,5 @@ for m in ("8b", "3b"):
            f"| mean number of fired pathologies | {np.mean([len(fv[i]) for i in sub]):.2f} | {np.mean([len(ft[i]) for i in tf]):.2f} | | | |", ""]
 md += [f"Test cohort: {len(tf)} studies from {len({te[i]['subject_id'] for i in tf})} patients; validation subset: {len(sub)} studies "
        f"from {len({va[i]['subject_id'] for i in sub})} patients.", ""]
-open(f"{PROJ}/results_midl/supp_report.md", "w").write("\n".join(md) + "\n")
+open(f"{RES}/supp_report.md", "w").write("\n".join(md) + "\n")
 print("written results_midl/supp_report.md;", sum(1 for l in md if l.startswith("|")), "table rows")

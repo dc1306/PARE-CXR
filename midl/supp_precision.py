@@ -8,14 +8,14 @@ Uses the cached labels from evaluate_midl.py --supp and the probe scores stored 
 import os, sys, json, glob
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, PROJ, STEER_5, IDX
+from common import RES, CACHE, MERGER, W, PROJ, STEER_5, IDX
 
 md = ["", "## 5. Precision context (follow-up request)", "",
       "Precision = share of positive labels (or additions) that the reference findings also mark positive.", ""]
 for m in ("8b", "3b"):
-    Z = np.load(f"{W}/eval_cache/{m}_test_labels.npz"); ref, base, mer = Z["ref"], Z["baseline"], Z["pare_merged"]
-    idx = json.load(open(f"{W}/eval_cache/{m}_test_texts.json"))["study_index"]
-    S = json.load(open(f"{PROJ}/results_midl/eval/{m}_test_SUPP.json"))["additions_vs_baseline"]["pare_merged"]["per_pathology"]
+    Z = np.load(f"{CACHE}/{m}_test_labels.npz"); ref, base, mer = Z["ref"], Z["baseline"], Z["pare_merged"]
+    idx = json.load(open(f"{CACHE}/{m}_test_texts.json"))["study_index"]
+    S = json.load(open(f"{RES}/eval/{m}_test_SUPP.json"))["additions_vs_baseline"]["pare_merged"]["per_pathology"]
     rec = {}
     for f in glob.glob(f"{W}/runs/{m}_test_pare/shard*of04/records.jsonl"):
         for l in open(f): r = json.loads(l); rec[r["i"]] = r
@@ -55,5 +55,5 @@ for m in ("8b", "3b"):
         qq = np.quantile(s, [1 / 3, 2 / 3]); ks = [s < qq[0], (s >= qq[0]) & (s < qq[1]), s >= qq[1]]
         md.append(f"| {p} ({thr[p]:.2f}) | " + " | ".join(f"{int(k.sum())} / {c[k].mean():.3f}" for k in ks) + " |")
     md.append("")
-open(f"{PROJ}/results_midl/supp_report.md", "a").write("\n".join(md) + "\n")
+open(f"{RES}/supp_report.md", "a").write("\n".join(md) + "\n")
 print("\n".join(md))

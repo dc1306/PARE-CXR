@@ -7,7 +7,7 @@ import os, sys, json, glob
 import numpy as np
 from sklearn.metrics import roc_auc_score
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, PROJ, STEER_5, L14, IDX, load_manifest
+from common import RES, CACHE, MERGER, W, PROJ, STEER_5, L14, IDX, load_manifest
 
 ALL_13 = [l for l in L14 if l != "No Finding"]
 S5, A13 = [IDX[l] for l in STEER_5], [IDX[l] for l in ALL_13]
@@ -26,9 +26,9 @@ te = load_manifest("test"); md = ["# Summary extras (test unless stated; aggrega
 NB, SEED = 5000, 2027
 
 for m in ("8b", "3b"):
-    Z = np.load(f"{W}/eval_cache/{m}_test_labels.npz"); ref = Z["ref"]
-    idx = json.load(open(f"{W}/eval_cache/{m}_test_texts.json"))["study_index"]; n = len(idx)
-    S = json.load(open(f"{PROJ}/results_midl/eval/{m}_test_SUPP.json"))
+    Z = np.load(f"{CACHE}/{m}_test_labels.npz"); ref = Z["ref"]
+    idx = json.load(open(f"{CACHE}/{m}_test_texts.json"))["study_index"]; n = len(idx)
+    S = json.load(open(f"{RES}/eval/{m}_test_SUPP.json"))
     conds = [k for k in NAMES if k in Z.files]
     # ---------- 1. patient-clustered bootstrap ----------
     subj = np.array([te[i]["subject_id"] for i in idx]); pats, inv = np.unique(subj, return_inverse=True)
@@ -131,5 +131,5 @@ for m in ("8b", "3b"):
     md += ["", f"PARE, gated studies: median {np.median(gated):.1f} s (n={len(gated)}); not gated (probe pass only, baseline kept): "
            f"median {np.median(ung):.1f} s (n={len(ung)}).", ""]
 
-open(f"{PROJ}/results_midl/summary_extras.md", "w").write("\n".join(md) + "\n")
+open(f"{RES}/summary_extras.md", "w").write("\n".join(md) + "\n")
 print("written results_midl/summary_extras.md;", sum(l.startswith("|") for l in md), "table rows")

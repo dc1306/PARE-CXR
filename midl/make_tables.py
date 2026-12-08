@@ -4,12 +4,12 @@ key path and format of each number, so check_tables.py can re-derive every cell 
 usage: make_tables.py [--partial 0]"""
 import os, sys, json, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import REPO, PROJ, STEER_5
+from common import RES, CACHE, MERGER, REPO, PROJ, STEER_5
 
 ap = argparse.ArgumentParser(); ap.add_argument("--partial", type=int, default=0); ap.add_argument("--dryrun", type=int, default=0); a = ap.parse_args()
 SUF = "_PARTIAL" if a.partial else ""
 TAG = "val_DRYRUN" if a.dryrun else f"test{SUF}"
-EV = f"{PROJ}/results_midl/eval"; TD = f"{PROJ}/results_midl/tables" + ("_dryrun" if a.dryrun else SUF.lower())
+EV = f"{RES}/eval"; TD = f"{RES}/tables" + ("_dryrun" if a.dryrun else SUF.lower())
 os.makedirs(TD, exist_ok=True)
 J = {m: json.load(open(f"{EV}/{m}_{TAG}.json")) for m in ("8b", "3b") if os.path.exists(f"{EV}/{m}_{TAG}.json")}
 MODELS = {"8b": "CheXagent-8B", "3b": "CheXagent-2-3B"}

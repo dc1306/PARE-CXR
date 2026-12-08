@@ -4,10 +4,10 @@ unchecked number); a number sits in a row whose labels do not name the model / c
 (this checker keeps its own label map); the evaluation files are not final (test split, n = 2,255, not partial,
 frozen RULES hash) unless --dryrun. usage: check_tables.py [--dir DIR] [--dryrun 0]; exit 1 on any problem."""
 import os, re, sys, json, glob, argparse
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from common import PROJ, W
-ap = argparse.ArgumentParser(); ap.add_argument("--dir", default=f"{PROJ}/results_midl/tables")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from common import RES, CACHE, MERGER, PROJ, W
+ap = argparse.ArgumentParser(); ap.add_argument("--dir", default=f"{RES}/tables")
 ap.add_argument("--dryrun", type=int, default=0); a = ap.parse_args()
-EV = f"{PROJ}/results_midl/eval"
+EV = f"{RES}/eval"
 MODEL_LABEL = {"8b": "CheXagent-8B", "3b": "CheXagent-2-3B"}            # independent copy of the row labels
 KEY_LABEL = {"baseline": "Baseline", "pare_raw": "PARE (raw)", "pare_merged": "PARE (merged)",
              "probe_template": "Probe + template", "mean_merged": "Mean shift", "random_merged": "Random shift",

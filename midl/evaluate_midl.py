@@ -15,7 +15,7 @@ import os, sys, json, glob, hashlib, argparse, time, importlib.util
 from collections import Counter
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import REPO, W, D3B, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings_idx, ref_labels, file_hash
+from common import RES, CACHE, MERGER, REPO, W, D3B, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings_idx, ref_labels, file_hash
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--allow_partial", type=int, default=0)        # 1 = progress preview only, never for the paper
@@ -42,6 +42,7 @@ TEMPLATES = {"Atelectasis": "There is atelectasis.", "Cardiomegaly": "The heart 
 CONDS = ["pare", "mean", "random", "nogate", "othermap", "prompt"] + (["pare_alltoken"] if a.model == "8b" else [])
 spec = importlib.util.spec_from_file_location("safe_merger", f"{REPO}/pare/safe_merger.py")
 sm = importlib.util.module_from_spec(spec); spec.loader.exec_module(sm)
+SPLITTER = sm._split_sentences_v2 if MERGER == "v2" else None          # RULES_extras X4; v1 = original splitter
 
 man = load_manifest(SPLIT)
 if SPLIT == "test":
@@ -164,7 +165,7 @@ for cond in CONDS:
         targets = list(r["targets"]) if st is not None else []
         if st is not None:
             n_steer += 1; n_empty += not st.strip()
-            m, ac = sm.safe_merge_negation_aware(b, st, targets, L.s)
+            m, ac = sm.safe_merge_negation_aware(b, st, targets, L.s, SPLITTER)
             for x in ac.values(): acts[x] += 1
             raw.append(st); merged.append(m)
         else:
@@ -244,11 +245,11 @@ out["provenance"] = dict(eval_commit=_g("rev-parse", "HEAD"), eval_dirty=bool(_g
                          run_commits=commits, n_shard_starts=len(STARTS), runtime_settings=sorted(runtime),
                          eval_env_lock=json.load(open(f"{W}/env_lock_chexagent_env.json"))["digest"],
                          eval_gpu=os.environ.get("CUDA_VISIBLE_DEVICES"))
-out["settings_by_condition"] = SETTINGS            # read from each run's config.json (item 5 table)
+out["merger"] = MERGER; out["settings_by_condition"] = SETTINGS            # read from each run's config.json (item 5 table)
 out.update(metrics=metrics, bootstrap=dict(n=BOOT_N, seed=BOOT_SEED, unit="study", paired=True, ci="percentile 95%", results=ci),
            conditions=info, gate_rate=info.get("pare", {}).get("steered_rate"),
            study_set_sha256=hashlib.sha256(json.dumps(sids).encode()).hexdigest()[:16])
-os.makedirs(f"{PROJ}/results_midl/eval", exist_ok=True)
+os.makedirs(f"{RES}/eval", exist_ok=True)
 if a.supp:
     # additions relative to the baseline report (labels that turn 0 -> 1), and whether the reference confirms them
     S5i = np.array(S5); add = {}
@@ -267,10 +268,10 @@ if a.supp:
                               for p in STEER_5}
         add[k] = d
     out["additions_vs_baseline"] = add
-    C = f"{W}/eval_cache"; os.makedirs(C, exist_ok=True)           # per-study data stays inside midl_work, never printed
+    C = CACHE; os.makedirs(C, exist_ok=True)           # per-study data stays inside midl_work, never printed
     np.savez_compressed(f"{C}/{a.model}_{SPLIT}_labels.npz", ref=ref, **preds)
     json.dump(dict(study_index=idx, texts=TEXTS | {"baseline": B}), open(f"{C}/{a.model}_{SPLIT}_texts.json", "w"))
-fn = f"{PROJ}/results_midl/eval/{a.model}_{SPLIT}{'_PARTIAL' if a.allow_partial else ''}{'_DRYRUN' if a.dryrun_val else ''}{'_SUPP' if a.supp else ''}.json"
+fn = f"{RES}/eval/{a.model}_{SPLIT}{'_PARTIAL' if a.allow_partial else ''}{'_DRYRUN' if a.dryrun_val else ''}{'_SUPP' if a.supp else ''}.json"
 json.dump(out, open(fn, "w"), indent=1)
 for k in preds: print(f"{k:22s} macro5 {metrics[k]['macro_5']:.4f} micro14 {metrics[k]['micro_14']:.4f}")
 print("saved", fn)

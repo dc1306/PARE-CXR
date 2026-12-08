@@ -63,6 +63,25 @@ def _split_sentences(text: str) -> List[str]:
     return [s.strip() for s in sents if s.strip() and len(s.strip()) > 5]
 
 
+_MARKUP_HEADER = re.compile(r"\[[^\]]*\]")
+
+
+def _split_sentences_v2(text: str) -> List[str]:
+    """Merger v2 splitter (MIDL 2027, RULES_extras X4): strip CheXagent markup, then split on
+    sentence-ending punctuation whatever follows. Bracketed headers and line breaks end a sentence."""
+    if not text or not text.strip():
+        return []
+    t = _MARKUP_HEADER.sub("\n", text.replace("**", ""))
+    out = []
+    for block in re.split(r"[\r\n]+", t):
+        block = re.sub(r"\s+", " ", block).strip()
+        for s in re.split(r"(?<=[.!?])\s+", block):
+            s = s.strip()
+            if len(s) > 5:
+                out.append(s)
+    return out
+
+
 def _label_sentence(sentence: str, scorer: Any) -> Optional[Dict[str, int]]:
     """CheXbert-label a single sentence. Returns None on failure."""
     try:
@@ -79,6 +98,7 @@ def safe_merge(
     steered_text: str,
     fired_pathologies: List[str],
     scorer: Any,
+    splitter: Any = None,
 ) -> Tuple[str, Dict[str, str]]:
     """Append-only merge; the baseline text is never modified.
 
@@ -126,7 +146,7 @@ def safe_merge(
         return baseline_text, actions
 
     # Step 4: Extract evidence sentences from PARE report
-    st_sents = _split_sentences(steered_text)
+    st_sents = (splitter or _split_sentences)(steered_text)
     if not st_sents:
         for p in new_pathologies:
             actions[p] = "no_parseable_sentences"
@@ -175,6 +195,7 @@ def safe_merge_negation_aware(
     steered_text: str,
     fired_pathologies: List[str],
     scorer: Any,
+    splitter: Any = None,
 ) -> Tuple[str, Dict[str, str]]:
     """Merger used in the paper (Sec. 3.5).
 
@@ -195,7 +216,7 @@ def safe_merge_negation_aware(
             logger.warning(f"CheXbert failed on baseline: {e}")
             return baseline_text, {p: "chexbert_failure_aborted" for p in fired_pathologies}
     keep = [p for p in fired_pathologies if p not in negated]
-    merged, actions = safe_merge(baseline_text, steered_text, keep, scorer)
+    merged, actions = safe_merge(baseline_text, steered_text, keep, scorer, splitter)
     for p in negated:
         actions[p] = "baseline_negated"
     return merged, actions
