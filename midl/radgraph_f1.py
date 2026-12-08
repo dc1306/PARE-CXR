@@ -6,7 +6,8 @@ usage: radgraph_f1.py --model {8b,3b}   (run with midl_work/env_radgraph/bin/pyt
 import os, sys, json, argparse, pickle, time, hashlib
 import numpy as np
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"]); a = ap.parse_args()
-W = "/mnt/raid/obed/Medical_MoE_Project/midl_work"; PROJ = os.path.dirname(W)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import W, PROJ
 os.environ.setdefault("HF_HOME", f"{W}/env_radgraph_cache/hf")
 from radgraph import RadGraph
 from radgraph.rewards import compute_reward

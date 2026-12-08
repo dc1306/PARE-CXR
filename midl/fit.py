@@ -11,7 +11,7 @@ from sklearn.decomposition import PCA
 from sklearn.covariance import LedoitWolf
 from scipy.linalg import sqrtm, inv
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, IDX, load_manifest, findings_idx, ref_labels, Labeler, file_hash
+from common import REPO, W, PROJ, D3B, STEER_5, IDX, load_manifest, findings_idx, ref_labels, Labeler, file_hash
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--pca", type=int, default=128); ap.add_argument("--tag", default="")
@@ -63,13 +63,13 @@ if a.model == "8b":
     reports = [rec[i] for i in tr_f]
     HID, NV = 4096, 128
 else:
-    meta = pickle.load(open(f"{E}/pare_13_3b/features_3b_meta.pkl", "rb"))
+    meta = pickle.load(open(f"{D3B}/features_3b_meta.pkl", "rb"))
     assert meta["train_sids"] == [s["study_id"] for s in tr] and meta["val_sids"] == [s["study_id"] for s in va]
-    steer = np.load(f"{E}/pare_13_3b/train_steer.npy", mmap_mode="r")
-    X31_tr = np.load(f"{E}/pare_13_3b/train_probe.npy")[tr_f].astype(np.float32)
-    X31_va = np.load(f"{E}/pare_13_3b/val_probe.npy")[va_f].astype(np.float32)
+    steer = np.load(f"{D3B}/train_steer.npy", mmap_mode="r")
+    X31_tr = np.load(f"{D3B}/train_probe.npy")[tr_f].astype(np.float32)
+    X31_va = np.load(f"{D3B}/val_probe.npy")[va_f].astype(np.float32)
     steer_get = lambda i: np.asarray(steer[i], dtype=np.float32)
-    saved = json.load(open(f"{E}/pare_13_3b/train_baseline_reports.json"))["results"]
+    saved = json.load(open(f"{D3B}/train_baseline_reports.json"))["results"]
     assert [r["study_id"] for r in saved] == [s["study_id"] for s in tr]
     reports = [saved[i]["candidate_findings"] for i in tr_f]
     HID, NV = 2560, int(meta["n_vis_per_study"])
@@ -157,9 +157,9 @@ path = f"{OUT}/components_{a.model}{a.tag}.pkl"
 pickle.dump(comp, open(path, "wb"))
 log["components_file"], log["components_sha256_16"] = path, file_hash(path)
 import subprocess
-_g = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+_g = lambda *c: subprocess.run(["git", "-C", f"{REPO}", *c], capture_output=True, text=True).stdout.strip()
 log["commit"], log["dirty"] = _g("rev-parse", "HEAD"), bool(_g("status", "--porcelain", "midl", "scripts", "pare"))
-log["rules_sha256"] = hashlib.sha256(open("/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md", "rb").read()).hexdigest()
+log["rules_sha256"] = hashlib.sha256(open(f"{PROJ}/results_midl/RULES.md", "rb").read()).hexdigest()
 log["env_lock"] = json.load(open(f"{W}/env_lock_{'chexagent_env' if a.model == '8b' else 'chexagent3b'}.json"))["digest"]
 json.dump(log, open(f"{OUT}/fit_{a.model}{a.tag}.json", "w"), indent=1)
 print("saved", path, log["components_sha256_16"])

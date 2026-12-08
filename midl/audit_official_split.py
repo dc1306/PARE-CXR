@@ -4,7 +4,7 @@ import os, sys, glob, json
 import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load_manifest, PROJ
-cands = glob.glob("/DATA1/obed/jamir/data/MIMIC-CXR/*split*.csv*")
+from common import mimic_split_csv; cands = [mimic_split_csv()]
 assert len(cands) == 1, f"expected one split csv, found {len(cands)}"
 sp = pd.read_csv(cands[0]).drop_duplicates("study_id").set_index("study_id")["split"]
 res = {}

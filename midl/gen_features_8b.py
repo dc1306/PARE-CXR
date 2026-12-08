@@ -7,7 +7,7 @@ import os, sys, json, time, argparse, glob
 import numpy as np, torch
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, load_manifest, findings_idx, Shard
+from common import REPO, W, PROJ, load_manifest, findings_idx, Shard
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--split", required=True); ap.add_argument("--shard", type=int, default=0)
@@ -23,9 +23,9 @@ od = f"{a.out}/{a.split}/shard{a.shard:02d}of{a.nshards:02d}"
 sh = Shard(f"{od}/records.jsonl")
 todo = [i for i in mine if i not in sh.done]
 import subprocess, hashlib
-_g = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+_g = lambda *c: subprocess.run(["git", "-C", f"{REPO}", *c], capture_output=True, text=True).stdout.strip()
 json.dump(dict(args=vars(a), commit=_g("rev-parse", "HEAD"), dirty=bool(_g("status", "--porcelain", "midl")),
-               rules_sha256=hashlib.sha256(open("/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md", "rb").read()).hexdigest(),
+               rules_sha256=hashlib.sha256(open(f"{PROJ}/results_midl/RULES.md", "rb").read()).hexdigest(),
                env_lock=json.load(open(f"{W}/env_lock_chexagent_env.json"))["digest"], layers=[3, 31], n_vis=N_VIS,
                gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), date=time.strftime("%Y-%m-%d %H:%M:%S"), done_before=len(mine) - len(todo)),
           open(f"{od}/config_start_{time.strftime('%Y%m%d_%H%M%S')}.json", "w"), indent=1)

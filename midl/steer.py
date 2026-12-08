@@ -10,7 +10,7 @@ import os, sys, json, time, argparse, pickle
 import numpy as np, torch
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, other_maps, load_manifest, findings_idx, val_subset, condition_delta, Shard
+from common import REPO, W, PROJ, D3B, STEER_5, other_maps, load_manifest, findings_idx, val_subset, condition_delta, Shard
 state = {"pos": None, "capture": False, "cap": {}, "delta": None, "applied": False, "expect_len": None}
 
 ap = argparse.ArgumentParser()
@@ -47,7 +47,7 @@ mine = idx[a.shard::a.nshards]
 name = f"{a.model}_{a.split}_{a.cond}{'_' + a.probe if a.probe != 'visual' else ''}{a.tag}"
 od = f"{W}/runs/{name}/shard{a.shard:02d}of{a.nshards:02d}"
 import hashlib, subprocess, glob
-RULES = "/mnt/raid/obed/Medical_MoE_Project/results_midl/RULES.md"
+RULES = f"{PROJ}/results_midl/RULES.md"
 rules_hash = hashlib.sha256(open(RULES, "rb").read()).hexdigest()
 if a.split == "test":                                    # QUALITY GATE: test runs only after the audit (not an assert)
     if not os.path.exists(f"{W}/AUDIT_PASSED"):
@@ -56,7 +56,7 @@ if a.split == "test":                                    # QUALITY GATE: test ru
         sys.exit("RULES.md is not frozen or changed since it was frozen")
 sh = Shard(f"{od}/records.jsonl")
 todo = [i for i in mine if i not in sh.done]
-_git = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+_git = lambda *c: subprocess.run(["git", "-C", f"{REPO}", *c], capture_output=True, text=True).stdout.strip()
 compf = a.comp or f"{W}/refit/components_{a.model}.pkl"
 FIXED = dict(args={k: v for k, v in vars(a).items() if k not in ("crash_after",)}, lams=lams, comp_file=compf,
              comp_sha256=hashlib.sha256(open(compf, "rb").read()).hexdigest()[:16], rules_sha256=rules_hash,
@@ -114,7 +114,7 @@ if a.model == "8b":
     forward = lambda inp: model(**inp)
 else:
     import ast, types                      # read GEN_CONFIG from the public 3B baseline script without executing it
-    _tree = ast.parse(open(f"{W}/PARE-CXR/scripts/04_baseline_3b.py").read())
+    _tree = ast.parse(open(f"{REPO}/scripts/04_baseline_3b.py").read())
     _node = next(n for n in _tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "GEN_CONFIG")
     s04 = types.SimpleNamespace(GEN_CONFIG={k.arg: ast.literal_eval(k.value) for k in _node.value.keywords})
     assert s04.GEN_CONFIG == dict(do_sample=False, num_beams=1, max_new_tokens=512, temperature=1.0, top_p=1.0, use_cache=True)

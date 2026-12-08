@@ -4,7 +4,7 @@ unchecked number); a number sits in a row whose labels do not name the model / c
 (this checker keeps its own label map); the evaluation files are not final (test split, n = 2,255, not partial,
 frozen RULES hash) unless --dryrun. usage: check_tables.py [--dir DIR] [--dryrun 0]; exit 1 on any problem."""
 import os, re, sys, json, glob, argparse
-PROJ = "/mnt/raid/obed/Medical_MoE_Project"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from common import PROJ, W
 ap = argparse.ArgumentParser(); ap.add_argument("--dir", default=f"{PROJ}/results_midl/tables")
 ap.add_argument("--dryrun", type=int, default=0); a = ap.parse_args()
 EV = f"{PROJ}/results_midl/eval"
@@ -25,7 +25,7 @@ def row_key(path):
 bad, total, files = 0, 0, sorted(glob.glob(f"{a.dir}/*.tex"))
 assert files, "no tables"
 cache = {}
-frozen = open(f"{PROJ}/midl_work/RULES.sha256").read().split()[0] if os.path.exists(f"{PROJ}/midl_work/RULES.sha256") else None
+frozen = open(f"{W}/RULES.sha256").read().split()[0] if os.path.exists(f"{W}/RULES.sha256") else None
 for tex in files:
     body = open(tex).read()
     src = json.load(open(tex[:-4] + ".sources.json"))

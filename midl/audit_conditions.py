@@ -6,8 +6,8 @@ CPU only, no test data. usage: audit_conditions.py --model {8b,3b}; exit 1 on fa
 import os, sys, json, glob, pickle, argparse, itertools
 import numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, "/mnt/raid/obed/Medical_MoE_Project/midl_work/scripts_midl")
-from common import W, E, PROJ, STEER_5, condition_delta, displacement, random_like, other_maps, load_manifest, findings_idx
+from common import TOOLS; sys.path.insert(0, TOOLS)
+from common import W, D3B, PROJ, STEER_5, condition_delta, displacement, random_like, other_maps, load_manifest, findings_idx
 import queue_test
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); a = ap.parse_args()
@@ -43,7 +43,7 @@ if a.model == "8b":
         toks += [z["l3"][j].astype(np.float32) for j, i in enumerate(z["i"]) if int(i) in fi]
         if len(toks) >= 20: break
 else:
-    st = np.load(f"{E}/pare_13_3b/train_steer.npy", mmap_mode="r"); toks = [np.asarray(st[i], np.float32) for i in fi]
+    st = np.load(f"{D3B}/train_steer.npy", mmap_mode="r"); toks = [np.asarray(st[i], np.float32) for i in fi]
 fired_sets = [list(c) for r in range(0, 6) for c in itertools.combinations(STEER_5, r)]   # all 32 gate outcomes
 lam, bad = 0.37, 0
 for k, x in enumerate(toks[:20]):

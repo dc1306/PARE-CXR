@@ -15,7 +15,7 @@ import os, sys, json, glob, hashlib, argparse, time, importlib.util
 from collections import Counter
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings_idx, ref_labels, file_hash
+from common import REPO, W, D3B, PROJ, STEER_5, L14, IDX, clean, load_manifest, findings_idx, ref_labels, file_hash
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--allow_partial", type=int, default=0)        # 1 = progress preview only, never for the paper
@@ -40,7 +40,7 @@ TEMPLATES = {"Atelectasis": "There is atelectasis.", "Cardiomegaly": "The heart 
              "Consolidation": "There is consolidation.", "Edema": "There is pulmonary edema.",
              "Pleural Effusion": "There is a pleural effusion."}                 # identical to 09_evaluate.py
 CONDS = ["pare", "mean", "random", "nogate", "othermap", "prompt"] + (["pare_alltoken"] if a.model == "8b" else [])
-spec = importlib.util.spec_from_file_location("safe_merger", f"{W}/PARE-CXR/pare/safe_merger.py")
+spec = importlib.util.spec_from_file_location("safe_merger", f"{REPO}/pare/safe_merger.py")
 sm = importlib.util.module_from_spec(spec); spec.loader.exec_module(sm)
 
 man = load_manifest(SPLIT)
@@ -72,7 +72,7 @@ elif a.model == "8b":
             r = json.loads(l); assert r["i"] not in base; base[r["i"]] = (r["study_id"], r["candidate_findings"] or "")
     out["baseline_source"] = "midl_work/refit/8b/test (regenerated 8B pass)"
 else:
-    saved = json.load(open(f"{E}/pare_13_3b/baseline_reports.json"))["results"]
+    saved = json.load(open(f"{D3B}/baseline_reports.json"))["results"]
     by = {}
     for r in saved:
         assert r["study_id"] not in by; by[r["study_id"]] = r.get("candidate_findings") or ""
@@ -234,7 +234,7 @@ for k, d in diffs.items():
                      excludes_zero=bool(np.percentile(v, 2.5) > 0 or np.percentile(v, 97.5) < 0)) for m, v in d.items()}
 # provenance (audit items 5 and 11): one clean commit and identical runtime settings across every shard and condition
 import subprocess
-_g = lambda *c: subprocess.run(["git", "-C", f"{W}/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+_g = lambda *c: subprocess.run(["git", "-C", f"{REPO}", *c], capture_output=True, text=True).stdout.strip()
 commits = sorted({s["commit"] for s in STARTS}); runtime = {json.dumps({k: s[k] for k in START_KEYS if k not in ("commit", "dirty")},
                                                                  sort_keys=True) for s in STARTS}
 if SPLIT == "test":

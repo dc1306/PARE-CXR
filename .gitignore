@@ -11,3 +11,6 @@ outputs/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# machine-specific paths (MIDL code)
+midl/local_paths.py

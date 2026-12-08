@@ -4,7 +4,7 @@ key path and format of each number, so check_tables.py can re-derive every cell 
 usage: make_tables.py [--partial 0]"""
 import os, sys, json, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import PROJ, STEER_5
+from common import REPO, PROJ, STEER_5
 
 ap = argparse.ArgumentParser(); ap.add_argument("--partial", type=int, default=0); ap.add_argument("--dryrun", type=int, default=0); a = ap.parse_args()
 SUF = "_PARTIAL" if a.partial else ""
@@ -27,7 +27,7 @@ if FINAL:                                    # paper tables: nothing may silentl
         miss = [k for k in need if k not in J[m]["metrics"]]
         assert not miss, f"{m}: missing {miss}"
 import time, subprocess, hashlib
-_g = lambda *c: subprocess.run(["git", "-C", f"{PROJ}/midl_work/PARE-CXR", *c], capture_output=True, text=True).stdout.strip()
+_g = lambda *c: subprocess.run(["git", "-C", REPO, *c], capture_output=True, text=True).stdout.strip()
 json.dump(dict(created=time.strftime("%Y-%m-%d %H:%M:%S"), commit=_g("rev-parse", "HEAD"),
                dirty=bool(_g("status", "--porcelain", "midl", "scripts", "pare")), final=FINAL,
                sources={m: dict(file=f"{m}_{TAG}.json", sha256=hashlib.sha256(open(f"{EV}/{m}_{TAG}.json", "rb").read()).hexdigest()[:16])

@@ -11,7 +11,7 @@ from sklearn.decomposition import PCA
 from sklearn.covariance import LedoitWolf
 from scipy.linalg import sqrtm, inv
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, IDX, load_manifest, findings_idx, ref_labels, file_hash
+from common import W, D3B, STEER_5, IDX, load_manifest, findings_idx, ref_labels, file_hash
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"])
 ap.add_argument("--layer", type=int, required=True); a = ap.parse_args()

@@ -4,7 +4,7 @@ studies. Prints counts and max differences only. usage: check_train_baseline.py 
 import os, sys, json, glob, argparse
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, load_manifest
+from common import W, D3B, load_manifest
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); ap.add_argument("--tag", default="_base20"); a = ap.parse_args()
 tr = load_manifest("train")
@@ -36,8 +36,8 @@ if a.model == "8b":
             d31 = max(d31, float(np.abs(F[i][1] - refF[i][1]).max()))
     res["n_reference_found"] = len(ref); res["n_reference_feats"] = len(refF)
 else:
-    saved = json.load(open(f"{E}/pare_13_3b/train_baseline_reports.json"))["results"]
-    st = np.load(f"{E}/pare_13_3b/train_steer.npy", mmap_mode="r"); pr = np.load(f"{E}/pare_13_3b/train_probe.npy", mmap_mode="r")
+    saved = json.load(open(f"{D3B}/train_baseline_reports.json"))["results"]
+    st = np.load(f"{D3B}/train_steer.npy", mmap_mode="r"); pr = np.load(f"{D3B}/train_probe.npy", mmap_mode="r")
     for i, r in rows.items():
         assert saved[i]["study_id"] == r["study_id"] == tr[i]["study_id"]          # matched by study id
         same_text += r["baseline"] == saved[i]["candidate_findings"]

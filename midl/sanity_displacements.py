@@ -3,7 +3,7 @@ usage: sanity_displacements.py --model {8b,3b}; exit code 1 on failure."""
 import os, sys, json, glob, pickle, argparse
 import numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import W, E, STEER_5, other_maps, condition_delta, displacement, load_manifest, findings_idx
+from common import W, D3B, STEER_5, other_maps, condition_delta, displacement, load_manifest, findings_idx
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); a = ap.parse_args()
 comp = pickle.load(open(f"{W}/refit/components_{a.model}.pkl", "rb"))
@@ -16,7 +16,7 @@ if a.model == "8b":
             if int(i) in fi: toks.append(z["l3"][j].astype(np.float32))
         if len(toks) >= 20: break
 else:
-    st = np.load(f"{E}/pare_13_3b/train_steer.npy", mmap_mode="r"); toks = [np.asarray(st[i], np.float32) for i in fi]
+    st = np.load(f"{D3B}/train_steer.npy", mmap_mode="r"); toks = [np.asarray(st[i], np.float32) for i in fi]
 assert len(toks) >= 20, f"only {len(toks)} studies found"
 ok = True; worst = {"mean_token_spread": 0.0, "mean_vs_formula": 0.0, "random_norm_rel": 0.0, "othermap_vs_formula": 0.0}
 for k, x in enumerate(toks[:20]):

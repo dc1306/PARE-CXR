@@ -5,11 +5,38 @@ No script built on this module prints report text, per-study labels or IDs.
 import os, re, json, time, hashlib
 import numpy as np
 
-PROJ = "/mnt/raid/obed/Medical_MoE_Project"
-E = f"{PROJ}/Medical-VLM-Enrichment/experiments"          # original outputs (read only)
-W = f"{PROJ}/midl_work"                                   # all new outputs
-OLD_ROOT = "/mnt/raid/obed/jamir/DATA1/MIMIC-CXR/files/"
-NEW_ROOT = "/DATA1/obed/jamir/data/MIMIC-CXR/files/"
+# ---- locations: environment variables, or an untracked midl/local_paths.py defining LOCAL = {NAME: path} ----
+try:
+    from local_paths import LOCAL                         # machine-specific, git-ignored
+except ImportError:
+    LOCAL = {}
+
+
+def _p(name, default=None):
+    v = os.environ.get(name) or LOCAL.get(name) or default
+    if v is None:
+        raise RuntimeError(f"Set {name} (environment variable or midl/local_paths.py); see README, 'MIDL 2027'.")
+    return v
+
+
+PROJ = _p("PARE_MIDL_ROOT")                               # results -> {PROJ}/results_midl
+W = _p("PARE_MIDL_WORK", f"{PROJ}/midl_work")             # all new outputs
+TOOLS = _p("PARE_MIDL_TOOLS", f"{W}/scripts_midl")         # run_guarded.py / queue helpers (optional)
+_OUT = _p("PARE_OUT", "outputs")                          # outputs of scripts/01-05 (read only here)
+D8T = _p("PARE_DIR_TEST_8B", f"{_OUT}/test_set_and_baseline_8b")      # step 1: test manifest
+D8TV = _p("PARE_DIR_TRAINVAL_8B", f"{_OUT}/trainval_features_8b")     # step 2: train/val manifests
+D3B = _p("PARE_DIR_3B", f"{_OUT}/baseline_and_components_3b")         # steps 4-5: 3B reports and features
+OLD_ROOT, NEW_ROOT = (_p("PARE_IMG_REMAP", "=>").split("=>") + [""])[:2]   # optional image-path prefix rewrite
+
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # this repository
+
+
+def mimic_split_csv():
+    import glob
+    c = glob.glob(f"{_p('MIMIC_CXR_JPG')}/*split*.csv*")
+    assert len(c) == 1, f"expected one split csv, found {len(c)}"
+    return c[0]
 
 STEER_5 = ["Atelectasis", "Cardiomegaly", "Consolidation", "Edema", "Pleural Effusion"]
 L14 = ["Enlarged Cardiomediastinum", "Cardiomegaly", "Lung Opacity", "Lung Lesion", "Edema", "Consolidation",
@@ -20,12 +47,12 @@ OTHER_MAP = {STEER_5[i]: STEER_5[(i + 1) % 5] for i in range(5)}     # R8 fixed 
 LAMBDA_GRID = [0.05, 0.1, 0.13, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5]
 clean = lambda x: re.sub(r"\s+", " ", re.sub(r"\[.*?\]", "", x).replace("**", "")).strip()
 
-MANIFESTS = {"train": f"{E}/pare_13/train_manifest.json", "val": f"{E}/pare_13/val_manifest.json",
-             "test": f"{E}/canonical_baseline/study_test_manifest.json"}
+MANIFESTS = {"train": f"{D8TV}/train_manifest.json", "val": f"{D8TV}/val_manifest.json",
+             "test": f"{D8T}/study_test_manifest.json"}
 
 
 def remap(p):
-    return NEW_ROOT + p[len(OLD_ROOT):] if p.startswith(OLD_ROOT) else p
+    return NEW_ROOT + p[len(OLD_ROOT):] if OLD_ROOT and p.startswith(OLD_ROOT) else p
 
 
 def load_manifest(split):

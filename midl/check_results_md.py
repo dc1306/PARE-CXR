@@ -2,9 +2,10 @@
 (results_midl/original/eval_2000_{8b,3b}.json). Aggregates only -> results_midl/0e_results_md_check.md
 A cell is 'exact' if it equals the JSON value formatted the same way, 'rounding' if it differs by one unit in the last
 printed digit (e.g. .4955 printed as .495), otherwise 'MISMATCH'."""
-import re, json, sys
-PROJ = "/mnt/raid/obed/Medical_MoE_Project"
-txt = open(f"{PROJ}/midl_work/PARE-CXR/RESULTS.md").read()
+import os, re, json, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from common import PROJ
+RESULTS_MD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "RESULTS.md")
+txt = open(RESULTS_MD).read()
 secs = {"8b": txt.split("## CheXagent-8B")[1].split("## CheXagent-3B")[0], "3b": txt.split("## CheXagent-3B")[1]}
 COLS = ["baseline", "raw", "merged", "probe_template"]
 AGG = {"Steer-5 (macro)": "steer_5", "All-13 (macro)": "all_13", "Micro-14": "micro_14"}
