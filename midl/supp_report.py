@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import RES, CACHE, MERGER, W, PROJ, STEER_5, IDX, load_manifest, findings_idx, val_subset, ref_labels
 
-EV = f"{RES}/eval"
+EV = f"{RES}/eval"; GJ = {}
 NAMES = [("baseline", "Baseline"), ("pare_raw", "PARE raw"), ("pare_merged", "PARE merged"), ("mean_merged", "Mean shift"),
          ("random_merged", "Random shift"), ("nogate_merged", "No gate"), ("othermap_merged", "Other map"),
          ("prompt_merged", "Prompting"), ("probe_template", "Probe + template"), ("pare_alltoken_merged", "8B all-token probe")]
@@ -68,10 +68,14 @@ for m in ("8b", "3b"):
         md.append(f"| {p} | {np.mean([p in fv[i] for i in sub]):.3f} | {np.mean([p in ft[i] for i in tf]):.3f} | "
                   f"{Yv[sub, j].mean():.3f} | {Yv[vf, j].mean():.3f} | {Yt[tf, j].mean():.3f} |")
     anyv = np.mean([bool(fv[i]) for i in sub]); anyt = np.mean([bool(ft[i]) for i in tf])
+    GJ[m] = dict(any_gate_val=float(anyv), any_gate_test=float(anyt), mean_fired_val=float(np.mean([len(fv[i]) for i in sub])),
+                 mean_fired_test=float(np.mean([len(ft[i]) for i in tf])), gate_rate_val={p: float(np.mean([p in fv[i] for i in sub])) for p in STEER_5},
+                 gate_rate_test={p: float(np.mean([p in ft[i] for i in tf])) for p in STEER_5})
     md += [f"| any pathology | {anyv:.3f} | {anyt:.3f} | {(Yv[sub][:, [IDX[p] for p in STEER_5]].max(1)).mean():.3f} | "
            f"{(Yv[vf][:, [IDX[p] for p in STEER_5]].max(1)).mean():.3f} | {(Yt[tf][:, [IDX[p] for p in STEER_5]].max(1)).mean():.3f} |",
            f"| mean number of fired pathologies | {np.mean([len(fv[i]) for i in sub]):.2f} | {np.mean([len(ft[i]) for i in tf]):.2f} | | | |", ""]
 md += [f"Test cohort: {len(tf)} studies from {len({te[i]['subject_id'] for i in tf})} patients; validation subset: {len(sub)} studies "
        f"from {len({va[i]['subject_id'] for i in sub})} patients.", ""]
 open(f"{RES}/supp_report.md", "w").write("\n".join(md) + "\n")
+json.dump(GJ, open(f"{RES}/eval/gate_rates.json", "w"), indent=1)
 print("written results_midl/supp_report.md;", sum(1 for l in md if l.startswith("|")), "table rows")

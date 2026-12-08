@@ -16,7 +16,9 @@ T = json.load(open(f"{CACHE}/{a.model}_test_texts.json"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load_manifest, clean
 te = load_manifest("test"); R = [clean(te[i]["section_findings"] or "") for i in T["study_index"]]
-COND = ["baseline", "pare_raw", "pare_merged", "mean_merged", "prompt_merged", "probe_template"]
+ALLC = ["baseline", "pare_raw", "pare_merged", "nogate_merged", "mean_merged", "random_merged", "othermap_merged",
+        "pare_alltoken_merged", "prompt_merged", "probe_template"]
+COND = [k for k in ALLC if k in T["texts"]]
 H = {k: [clean(t or "") for t in T["texts"][k]] for k in COND}
 n = len(R); assert all(len(v) == n for v in H.values())
 
@@ -54,7 +56,8 @@ res = dict(model=a.model, n=n, model_type="radgraph-xl", levels=["simple", "part
            empty_outputs={k: int(sum(not t for t in v)) for k, v in H.items()}, created=time.strftime("%Y-%m-%d %H:%M"))
 os.makedirs(f"{RES}/eval", exist_ok=True)
 json.dump(res, open(f"{RES}/eval/radgraph_{a.model}_test.json", "w"), indent=1)
-NM = dict(baseline="Baseline", pare_raw="PARE raw", pare_merged="PARE merged", mean_merged="Mean shift",
+NM = dict(nogate_merged="No gate", random_merged="Random shift", othermap_merged="Other map", pare_alltoken_merged="All-token probe",
+          baseline="Baseline", pare_raw="PARE raw", pare_merged="PARE merged", mean_merged="Mean shift",
           prompt_merged="Prompting", probe_template="Probe + template")
 f = lambda c, j: f"{c['delta'][j]:+.4f} [{c['lo'][j]:+.4f}, {c['hi'][j]:+.4f}]{'*' if c['lo'][j] > 0 or c['hi'][j] < 0 else ''}"
 md = [f"## {a.model.upper()} (radgraph-xl, {n} test studies; paired bootstrap 5,000, seed 2027; * = CI excludes 0)", "",

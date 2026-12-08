@@ -10,6 +10,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import RES, CACHE, MERGER, W, PROJ, STEER_5, IDX
 
+PJ = {}
 md = ["", "## 5. Precision context (follow-up request)", "",
       "Precision = share of positive labels (or additions) that the reference findings also mark positive.", ""]
 for m in ("8b", "3b"):
@@ -27,9 +28,11 @@ for m in ("8b", "3b"):
     for p in STEER_5:
         j = IDX[p]; bp = int((base[:, j] == 1).sum()); bc = int(((base[:, j] == 1) & (ref[:, j] == 1)).sum()); tb += bp; tc += bc
         a = S[p]
+        PJ.setdefault(m, {}).setdefault("baseline_precision", {})[p] = dict(n=bp, confirmed=bc)
         md.append(f"| {p} | {bp} | {bc / bp:.3f} | {a['n_added']} | {a['n_confirmed'] / a['n_added']:.3f} |" if bp and a["n_added"] else
                   f"| {p} | {bp} | {bc / bp if bp else float('nan'):.3f} | {a['n_added']} | — |")
     ta = sum(S[p]["n_added"] for p in STEER_5); tca = sum(S[p]["n_confirmed"] for p in STEER_5)
+    PJ[m]["baseline_precision"]["ALL"] = dict(n=tb, confirmed=tc)
     md += [f"| **all Steer-5** | {tb} | {tc / tb:.3f} | {ta} | {tca / ta:.3f} |", ""]
     # B. additions by probe confidence
     rows = []                                                # (pathology, score, margin, confirmed, fired)
@@ -47,13 +50,16 @@ for m in ("8b", "3b"):
            "| Probe probability (pooled tertiles) | additions | confirmed | precision |", "|---|---|---|---|"]
     for lo, hi, name in [(-1, q[0], f"low (< {q[0]:.2f})"), (q[0], q[1], f"middle ({q[0]:.2f}–{q[1]:.2f})"), (q[1], 2, f"high (≥ {q[1]:.2f})")]:
         k = (sc >= lo) & (sc < hi) if name.startswith(("low", "middle")) else (sc >= lo)
+        PJ[m].setdefault("tertiles_pooled", []).append(dict(name=name.split(" ")[0], lo=float(max(lo, 0)), n=int(k.sum()), confirmed=int(cf[k].sum())))
         md.append(f"| {name} | {int(k.sum())} | {int(cf[k].sum())} | {cf[k].mean():.3f} |")
     md += ["", "| Pathology (threshold) | low tertile: n / precision | middle | high |", "|---|---|---|---|"]
     for p in STEER_5:
         s = np.array([x[1] for x in fired if x[0] == p]); c = np.array([x[3] for x in fired if x[0] == p])
         if len(s) < 3: md.append(f"| {p} ({thr[p]:.2f}) | {len(s)} additions | | |"); continue
         qq = np.quantile(s, [1 / 3, 2 / 3]); ks = [s < qq[0], (s >= qq[0]) & (s < qq[1]), s >= qq[1]]
+        PJ[m].setdefault("tertiles_by_pathology", {})[p] = [dict(n=int(k.sum()), confirmed=int(c[k].sum())) for k in ks]
         md.append(f"| {p} ({thr[p]:.2f}) | " + " | ".join(f"{int(k.sum())} / {c[k].mean():.3f}" for k in ks) + " |")
     md.append("")
 open(f"{RES}/supp_report.md", "a").write("\n".join(md) + "\n")
+json.dump(PJ, open(f"{RES}/eval/supp_precision.json", "w"), indent=1)
 print("\n".join(md))

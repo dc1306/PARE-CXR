@@ -21,10 +21,10 @@ def _p(name, default=None):
 
 PROJ = _p("PARE_MIDL_ROOT")                               # results -> {PROJ}/results_midl
 W = _p("PARE_MIDL_WORK", f"{PROJ}/midl_work")             # all new outputs
-RES = _p("PARE_RESULTS_OUT", f"{PROJ}/results_midl")      # evaluation outputs (merger v2: results_midl/merger_fix/v2)
-CACHE = _p("PARE_EVAL_CACHE", f"{W}/eval_cache")          # per-study labels/texts (inside midl_work, never printed)
-MERGER = _p("PARE_MERGER", "v1")                          # v1 = original splitter; v2 = RULES_extras X4
+MERGER = _p("PARE_MERGER", "v2")                          # v2 (official, RULES_extras X4); v1 = original splitter, archived
 assert MERGER in ("v1", "v2")
+RES = _p("PARE_RESULTS_OUT", f"{PROJ}/results_midl" + ("" if MERGER == "v2" else "/v1_merger_archive"))   # evaluation outputs
+CACHE = _p("PARE_EVAL_CACHE", f"{W}/eval_cache" + ("_v2" if MERGER == "v2" else ""))   # per-study labels/texts, never printed
 TOOLS = _p("PARE_MIDL_TOOLS", f"{W}/scripts_midl")         # run_guarded.py / queue helpers (optional)
 _OUT = _p("PARE_OUT", "outputs")                          # outputs of scripts/01-05 (read only here)
 D8T = _p("PARE_DIR_TEST_8B", f"{_OUT}/test_set_and_baseline_8b")      # step 1: test manifest

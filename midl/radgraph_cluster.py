@@ -6,13 +6,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import RES, CACHE, MERGER, W, PROJ, load_manifest, clean
 from radgraph.rewards import compute_reward
 ann = pickle.load(open(f"{W}/eval_cache/radgraph_annotations.pkl", "rb")); key = lambda t: hashlib.sha256(t.encode()).hexdigest()
-te = load_manifest("test"); COND = ["baseline", "pare_raw", "pare_merged", "mean_merged", "prompt_merged", "probe_template"]
-NM = dict(baseline="Baseline", pare_raw="PARE raw", pare_merged="PARE merged", mean_merged="Mean shift", prompt_merged="Prompting",
+te = load_manifest("test")
+ALLC = ["baseline", "pare_raw", "pare_merged", "nogate_merged", "mean_merged", "random_merged", "othermap_merged",
+        "pare_alltoken_merged", "prompt_merged", "probe_template"]
+NM = dict(nogate_merged="No gate", random_merged="Random shift", othermap_merged="Other map", pare_alltoken_merged="All-token probe",
+          baseline="Baseline", pare_raw="PARE raw", pare_merged="PARE merged", mean_merged="Mean shift", prompt_merged="Prompting",
           probe_template="Probe + template")
-md = ["", "## RadGraph-F1 (partial): patient-clustered vs study-level CIs", ""]
+md = ["", "## RadGraph-F1 (partial): patient-clustered vs study-level CIs", ""]; OUTJ = {}
 for m in ("8b", "3b"):
     T = json.load(open(f"{CACHE}/{m}_test_texts.json")); idx = T["study_index"]
-    R = [clean(te[i]["section_findings"] or "") for i in idx]
+    R = [clean(te[i]["section_findings"] or "") for i in idx]; COND = [k for k in ALLC if k in T["texts"]]
     S = {}
     for k in COND:
         H = [clean(t or "") for t in T["texts"][k]]
@@ -33,6 +36,7 @@ for m in ("8b", "3b"):
         ss, sp = lo_s > 0 or hi_s < 0, lo > 0 or hi < 0
         md.append(f"| {NM[x]} vs {NM[y]} | {c['delta'][1]:+.4f} | [{lo_s:+.4f}, {hi_s:+.4f}]{'*' if ss else ''} | "
                   f"[{lo:+.4f}, {hi:+.4f}]{'*' if sp else ''} | {'YES' if ss != sp else ''} |")
-    md.append("")
-open(f"{RES}/summary_extras.md", "a").write("\n".join(md) + "\n")
+    md.append(""); OUTJ[m] = {f"{x}-vs-{y}": dict(lo=float(np.percentile(d, 2.5)), hi=float(np.percentile(d, 97.5))) for (x, y), d in D.items()}
+open(f"{RES}/radgraph_cluster.md", "w").write("\n".join(md) + "\n")
+json.dump(OUTJ, open(f"{RES}/eval/radgraph_patient_ci.json", "w"), indent=1)
 print("\n".join(md))

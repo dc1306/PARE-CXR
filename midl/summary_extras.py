@@ -22,6 +22,7 @@ NAMES = dict(baseline="Baseline", pare_raw="PARE raw", pare_merged="PARE merged"
              random_merged="Random shift", nogate_merged="No gate", othermap_merged="Other map", prompt_merged="Prompting",
              probe_template="Probe + template", pare_alltoken_merged="All-token probe")
 MET = dict(macro_5="Steer-5", macro_13="All-13", micro_14="Micro-14")
+OJ = {}
 te = load_manifest("test"); md = ["# Summary extras (test unless stated; aggregates only)", ""]
 NB, SEED = 5000, 2027
 
@@ -50,6 +51,7 @@ for m in ("8b", "3b"):
         for t, tn in MET.items():
             c = S["bootstrap"]["results"][f"{x}-vs-{y}"][t]
             lo, hi = np.percentile(d[t], 2.5), np.percentile(d[t], 97.5); sig_p = lo > 0 or hi < 0
+            OJ.setdefault(m, {}).setdefault("patient_ci", {}).setdefault(f"{x}-vs-{y}", {})[t] = dict(lo=float(lo), hi=float(hi))
             ch = "YES" if sig_p != c["excludes_zero"] else ""
             if ch: changes.append(f"{NAMES[x]} vs {NAMES[y]}, {tn}: {'significant → not' if c['excludes_zero'] else 'not → significant'}")
             md.append(f"| {NAMES[x]} vs {NAMES[y]} | {tn} | {c['delta']:+.3f} | [{c['lo']:+.3f}, {c['hi']:+.3f}]{'*' if c['excludes_zero'] else ''} | "
@@ -66,6 +68,8 @@ for m in ("8b", "3b"):
     for p in STEER_5:
         j = IDX[p]; sc = np.array([rec[i]["probe_scores"][p] for i in idx]); fl = np.array([p in rec[i]["fired"] for i in idx])
         fn = (ref[:, j] == 1) & (base[:, j] == 0)
+        OJ[m].setdefault("probe", {})[p] = dict(auroc=float(roc_auc_score(ref[:, j], sc)), baseline_fn=int(fn.sum()), fn_flagged=int((fn & fl).sum()),
+                                              gate_on_ref_neg=float(fl[ref[:, j] == 0].mean()))
         md.append(f"| {p} | {roc_auc_score(ref[:, j], sc):.3f} | {int(fn.sum())} | {int((fn & fl).sum())} | {(fn & fl).sum() / fn.sum():.3f} | "
                   f"{fl[ref[:, j] == 0].mean():.3f} |")
     md.append("")
@@ -107,6 +111,8 @@ for m in ("8b", "3b"):
             s = np.bincount(rng.integers(0, len(groups), len(groups)), minlength=len(groups)) @ G
             d.append(s[1] / s[0] - s[3] / s[2])
         lo, hi = np.percentile(d, [2.5, 97.5])
+        OJ[m].setdefault("top_tertile", dict(cut=float(q), top_rate=float(tc.sum() / ta.sum()), top_n=int(ta.sum()), baseline_rate=float(bc.sum() / bp.sum()),
+                                             diff=float(obs)))[f"{unit}_ci"] = [float(lo), float(hi)]
         md.append(f"- {unit}-level 95% CI: [{lo:+.3f}, {hi:+.3f}]{' (excludes 0)' if lo > 0 or hi < 0 else ' (includes 0)'}")
     md += ["- Note: the tertile cut is chosen after seeing the test data, so this is descriptive, not a tested claim.", ""]
     # ---------- 8. wall-clock ----------
@@ -132,4 +138,5 @@ for m in ("8b", "3b"):
            f"median {np.median(ung):.1f} s (n={len(ung)}).", ""]
 
 open(f"{RES}/summary_extras.md", "w").write("\n".join(md) + "\n")
+json.dump(OJ, open(f"{RES}/eval/summary_extras.json", "w"), indent=1)
 print("written results_midl/summary_extras.md;", sum(l.startswith("|") for l in md), "table rows")
