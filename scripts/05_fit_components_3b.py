@@ -79,7 +79,7 @@ TARGET_5 = [
     "Consolidation",
     "Edema",
     "Pleural Effusion",
-]  # the five steered pathologies (paper, Sec. 4.2)
+]  # the five steered pathologies
 
 LOG_FILE = EXP_DIR / "train.log"
 

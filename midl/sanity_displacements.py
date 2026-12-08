@@ -1,6 +1,6 @@
-"""Audit item 8 on 20 training studies' layer-3 visual features (CPU). Prints checks + PASS/FAIL only.
-usage: sanity_displacements.py --model {8b,3b}; exit code 1 on failure."""
-import os, sys, json, glob, pickle, argparse
+"""Checks the steering displacements of every condition on 20 training studies' layer-3 visual features (CPU).
+Prints checks and PASS/FAIL only. Usage: sanity_displacements.py --model {8b,3b}; exit code 1 on failure."""
+import os, sys, glob, pickle, argparse
 import numpy as np, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import W, D3B, STEER_5, other_maps, condition_delta, displacement, load_manifest, findings_idx
@@ -33,8 +33,6 @@ for k, x in enumerate(toks[:20]):
         worst["othermap_vs_formula"] = max(worst["othermap_vs_formula"], float((do - dof).abs().max()))
     else:
         assert do is None                                            # all 5 fired: no valid control
-    for fs in ([STEER_5[0], STEER_5[1]], [STEER_5[4], STEER_5[0]], STEER_5[:4]):   # hand-checked cases
-        print("other maps", [p[:4] for p in fs], "->", [q[:4] for q in other_maps(fs)])
     ref = torch.zeros_like(dm[0])
     for p in fired:
         mm = comp["monge_maps"][p]

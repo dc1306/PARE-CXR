@@ -1,16 +1,16 @@
-"""Steered / control generation for one model, split and condition (RULES.md R5, R8, R9). Sharded + resumable.
+"""Steered / control generation for one model, split and condition (RULES R5, R8, R9). Sharded + resumable.
 Prints progress counts and timing only.
 
-usage: steer.py --model {8b,3b} --split {val,test} --cond {pare,mean,random,nogate,othermap,prompt}
+Usage: steer.py --model {8b,3b} --split {val,test} --cond {pare,mean,random,nogate,othermap,prompt}
                 [--lams 0.05,0.1,...] [--comp PATH] [--probe {visual,alltoken}] --shard K --nshards N [--limit 20] [--tag T]
 val  -> the fixed 400-study selection subset (R5); also generates the unsteered baseline of each study.
-test -> all test studies with findings; unsteered studies keep the baseline report (8B: new pass; 3B: saved, 0d-identical).
+test -> all test studies with findings; unsteered studies keep the baseline report (8B: gen_features_8b.py pass; 3B: scripts/04 reports).
 """
 import os, sys, json, time, argparse, pickle
 import numpy as np, torch
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import REPO, W, PROJ, D3B, STEER_5, other_maps, load_manifest, findings_idx, val_subset, condition_delta, Shard
+from common import REPO, W, PROJ, STEER_5, other_maps, load_manifest, findings_idx, val_subset, condition_delta, Shard
 state = {"pos": None, "capture": False, "cap": {}, "delta": None, "applied": False, "expect_len": None}
 
 ap = argparse.ArgumentParser()
@@ -20,10 +20,10 @@ for k, d in [("--model", None), ("--split", None), ("--cond", "pare"), ("--lams"
 ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshards", type=int, default=1)
 ap.add_argument("--limit", type=int, default=0)
 ap.add_argument("--steer_layer", type=int, default=3)    # RULES_extras X1 (validation only); main = 3
-ap.add_argument("--crash_after", type=int, default=0)      # audit item 9 test only: simulate a kill mid-write
-ap.add_argument("--save_feats", type=int, default=0)       # audit: save captured features (train check only)
+ap.add_argument("--crash_after", type=int, default=0)      # checkpoint test only: simulate a kill mid-write
+ap.add_argument("--save_feats", type=int, default=0)       # save captured features (baseline check on training only)
 a = ap.parse_args()
-PROMPT_EXTRA = "Pay particular attention to whether the following are present: {}."   # RULES R10 (approved 2026-12-05)
+PROMPT_EXTRA = "Pay particular attention to whether the following are present: {}."   # RULES R10
 comp = pickle.load(open(a.comp or f"{W}/refit/components_{a.model}.pkl", "rb"))
 if a.lams == "none":                                       # unsteered only (baseline-equivalence check)
     lams = []
@@ -76,7 +76,7 @@ _dirty = bool(_git("status", "--porcelain", "midl", "scripts", "pare"))
 if a.split == "test" and _dirty:
     sys.exit("test runs refuse uncommitted code: commit midl/, scripts/, pare/ first")
 _helpers = {os.path.basename(f): hashlib.sha256(open(f, "rb").read()).hexdigest()[:16]
-            for f in sorted(glob.glob(f"{W}/scripts_midl/*.py")) + [f"{W}/scripts_midl/launch.sh"]}
+            for f in sorted(glob.glob(f"{W}/scripts_midl/*.py")) + glob.glob(f"{W}/scripts_midl/launch.sh")}   # run helpers, if present
 starts.append(dict(commit=_git("rev-parse", "HEAD"), dirty=_dirty, helpers_sha256=_helpers,
                    gpu=os.environ.get("CUDA_VISIBLE_DEVICES"), date=time.strftime("%Y-%m-%d %H:%M:%S"),
                    torch=torch.__version__, cudnn_deterministic=torch.backends.cudnn.deterministic,
@@ -182,7 +182,7 @@ def gen_with(inp, pos, delta, key):
             t = generate(inp)
     except (AssertionError, torch.cuda.OutOfMemoryError, KeyboardInterrupt, TypeError, IndexError, ValueError):
         raise                                   # pipeline bugs and OOM stop the shard (restart resumes)
-    except Exception as e:                      # audit item 10: a failed generation is an (empty) output, counted
+    except Exception as e:                      # a failed generation is an (empty) output, counted
         msg = str(e)[:160]
         if any(w in msg.lower() for w in FATAL_WORDS):
             raise                               # GPU / CUDA-context faults are never recorded as outputs

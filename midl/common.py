@@ -1,4 +1,4 @@
-"""Shared code for the MIDL-2027 corrected pipeline (see results_midl/RULES.md).
+"""Shared code of the MIDL 2027 pipeline: locations, labels, displacements, run bookkeeping (rules: rules/RULES.md).
 
 No script built on this module prints report text, per-study labels or IDs.
 """
@@ -25,7 +25,7 @@ MERGER = _p("PARE_MERGER", "v2")                          # v2 (official, RULES_
 assert MERGER in ("v1", "v2")
 RES = _p("PARE_RESULTS_OUT", f"{PROJ}/results_midl" + ("" if MERGER == "v2" else "/v1_merger_archive"))   # evaluation outputs
 CACHE = _p("PARE_EVAL_CACHE", f"{W}/eval_cache" + ("_v2" if MERGER == "v2" else ""))   # per-study labels/texts, never printed
-TOOLS = _p("PARE_MIDL_TOOLS", f"{W}/scripts_midl")         # run_guarded.py / queue helpers (optional)
+TOOLS = _p("PARE_MIDL_TOOLS", os.path.dirname(os.path.abspath(__file__)))   # folder holding run_guarded.py
 _OUT = _p("PARE_OUT", "outputs")                          # outputs of scripts/01-05 (read only here)
 D8T = _p("PARE_DIR_TEST_8B", f"{_OUT}/test_set_and_baseline_8b")      # step 1: test manifest
 D8TV = _p("PARE_DIR_TRAINVAL_8B", f"{_OUT}/trainval_features_8b")     # step 2: train/val manifests
@@ -47,7 +47,6 @@ L14 = ["Enlarged Cardiomediastinum", "Cardiomegaly", "Lung Opacity", "Lung Lesio
        "Pneumonia", "Atelectasis", "Pneumothorax", "Pleural Effusion", "Pleural Other", "Fracture",
        "Support Devices", "No Finding"]
 IDX = {l: i for i, l in enumerate(L14)}
-OTHER_MAP = {STEER_5[i]: STEER_5[(i + 1) % 5] for i in range(5)}     # R8 fixed cycle
 LAMBDA_GRID = [0.05, 0.1, 0.13, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5]
 clean = lambda x: re.sub(r"\s+", " ", re.sub(r"\[.*?\]", "", x).replace("**", "")).strip()
 
@@ -117,7 +116,7 @@ def ref_labels(split, man, device="cuda:0"):
     """R1: CheXbert(rrg) on clean(findings).lower(); cached per split (all studies; empty findings -> zeros)."""
     path = f"{W}/refit/ref_labels_{split}.npy"
     if split == "train" and not os.path.exists(path) and os.path.exists(f"{W}/0b/ref_findings_chexbert_train.npy"):
-        path = f"{W}/0b/ref_findings_chexbert_train.npy"       # computed by 0b with the identical rule
+        path = f"{W}/0b/ref_findings_chexbert_train.npy"       # same labels, computed by the labeller-agreement check
     if os.path.exists(path):
         y = np.load(path)
     else:

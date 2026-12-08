@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PARE evaluation on the 2,000-study test cohort (paper, Sec. 4).
+Evaluation of the earlier (ISBI) version on the 2,000-study test cohort; the MIDL evaluation is midl/evaluate_midl.py.
 
 No generation: uses the baseline and steered reports from scripts 01/04/07/08.
 Runs on CheXbert only (one GPU, about 1-2 h per model).
@@ -11,7 +11,7 @@ Steps (all deterministic):
                 -> random 2,000 of the remaining 2,055 (seed 42)
                 Written once to <PARE_OUT>/evaluation/cohort_2000.json, then only re-read.
   2. Evaluate : on the 2,000 cohort, for
-                baseline | raw PARE | merged (negation-aware, Sec. 3.5) |
+                baseline | raw PARE | merged (negation-aware) |
                 probe + template baseline
   3. Bootstrap: paired, study-level, 5,000 resamples (seed 2027),
                 95% percentile CIs of the change vs. baseline.

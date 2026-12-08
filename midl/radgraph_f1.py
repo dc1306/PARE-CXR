@@ -1,20 +1,18 @@
-"""RULES_extras X3: RadGraph-F1 (local model, radgraph-xl via the `radgraph` package) on the TEST outputs vs the reference
-findings, for baseline, PARE raw, PARE merged, mean shift, prompting, probe+template. Each unique text is annotated once
-(cache inside midl_work); rewards with the package's compute_reward (simple / partial / complete). Paired bootstrap
-(5,000, seed 2027, by study) of the difference vs baseline and vs PARE merged. Aggregates only -> results_midl/radgraph.md
-usage: radgraph_f1.py --model {8b,3b}   (run with midl_work/env_radgraph/bin/python)"""
+"""RULES_extras X3: RadGraph-F1 (radgraph-xl, local `radgraph` package) of every condition's test outputs vs the
+reference findings. Each unique text is annotated once (cache in midl_work); rewards from compute_reward (simple /
+partial / complete). Paired study bootstrap (5,000, seed 2027) vs baseline and vs PARE merged.
+-> results_midl/eval/radgraph_<model>_test.json and radgraph_<model>.md. Aggregates only.
+Usage: radgraph_f1.py --model {8b,3b}   (environment pare-radgraph)"""
 import os, sys, json, argparse, pickle, time, hashlib
 import numpy as np
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True, choices=["8b", "3b"]); a = ap.parse_args()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ
+from common import RES, CACHE, W, load_manifest, clean
 os.environ.setdefault("HF_HOME", f"{W}/env_radgraph_cache/hf")
 from radgraph import RadGraph
 from radgraph.rewards import compute_reward
 
 T = json.load(open(f"{CACHE}/{a.model}_test_texts.json"))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load_manifest, clean
 te = load_manifest("test"); R = [clean(te[i]["section_findings"] or "") for i in T["study_index"]]
 ALLC = ["baseline", "pare_raw", "pare_merged", "nogate_merged", "mean_merged", "random_merged", "othermap_merged",
         "pare_alltoken_merged", "prompt_merged", "probe_template"]

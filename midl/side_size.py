@@ -1,16 +1,15 @@
-"""RULES_extras X3 / plan 0g: rule-based side (laterality) and size/severity agreement on the TEST outputs, per pathology
+"""RULES_extras X3: rule-based side (laterality) and size/severity agreement on the TEST outputs, per pathology
 and model, for baseline, PARE merged, mean shift, prompting and probe+template. Aggregates only ->
-results_midl/side_size.md. Reads the per-study texts cached by evaluate_midl.py --supp (inside midl_work, never printed).
+results_midl/side_size.md and eval/side_size.json. Reads the per-study texts cached by evaluate_midl.py --supp (inside midl_work, never printed).
 
-Rules (fixed before running): sentences split on . ; newline. A sentence mentions pathology p positively if it contains
-p's keyword and none of the negation cues before the keyword. Side = {left, right} from 'left'/'right', both for
-'bilateral'/'both'. Size = first of trace/small/tiny/minimal/mild -> small; moderate -> moderate; large/severe/extensive
--> large. Per study and pathology, side and size are the union / most severe over its positive sentences.
+Rules (sidesize_rules.py, fixed before running): sentences split on . ; newline. A sentence mentions pathology p
+positively if it contains p's keyword and no negation cue before it. Side: left / right, both for bilateral / both /
+bibasilar / bibasal. Size: trace/small/tiny/minimal/mild -> small; moderate -> moderate; large/severe/extensive/massive
+-> large; per study, the union of sides and the most severe size over the positive sentences.
 Agreement is computed over studies where BOTH reference and output mention p positively AND both state a side (or size)."""
-import os, re, sys, json
-import numpy as np
+import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ, STEER_5, load_manifest, findings_idx
+from common import RES, CACHE, STEER_5, load_manifest, findings_idx
 from sidesize_rules import parse
 
 COND = [("baseline", "Baseline"), ("pare_merged", "PARE merged"), ("mean_merged", "Mean shift"), ("prompt_merged", "Prompting"),

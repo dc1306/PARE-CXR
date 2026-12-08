@@ -1,5 +1,5 @@
-"""Final qualitative figure: fills the rows of render_examples.py (layout untouched) for the three selections already
-made by RULES_extras X5/X6 (midl_work/figures/fig_examples_selection.json): A pleural effusion, B atelectasis,
+"""Draws the qualitative figure (render_examples.py layout) for the examples chosen by fig_examples_select.py
+(RULES_extras X5/X6; midl_work/figures/fig_examples_selection.json): A pleural effusion, B atelectasis,
 C edema failure. Frontal X-rays go to temporary PNGs in /tmp/pare_midl/ that are deleted afterwards.
 Prints only render()'s own one-line output (plus an assertion message if a check fails). No text, IDs or images."""
 import os, sys, re, json, glob, importlib.util, contextlib, io

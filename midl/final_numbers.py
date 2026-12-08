@@ -1,11 +1,11 @@
-"""results_midl/FINAL_NUMBERS.md (merger v2 = official) with v1 side by side, aggregates only.
+"""Writes results_midl/FINAL_NUMBERS.md (merger v2, official; old merger v1 side by side), aggregates only.
 Every number is produced by V(spec, fmt): spec says which source file / key it comes from (and any ratio, difference or
 significance rule); all (string, spec, fmt) are saved to FINAL_NUMBERS.sources.json so check_final.py can re-derive
 each one independently and confirm the markdown. Sources: results_midl/eval/*.json and results_midl/diag_merger_*.json
 (v2); results_midl/v1_merger_archive/{eval,recomputed/...} (v1)."""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import PROJ, STEER_5, L14
+from common import PROJ, STEER_5
 
 R2, R1 = "", "v1_merger_archive/"                           # relative to results_midl
 R1R = "v1_merger_archive/recomputed/"

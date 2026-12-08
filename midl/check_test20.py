@@ -1,6 +1,6 @@
-"""Audit items 7 and 9 on the 20-study validation tests. Prints counts + PASS/FAIL only (no text).
+"""Checkpoint/resume and determinism test on 20 validation studies. Prints counts and PASS/FAIL only.
 Run A: first process is killed in the middle of writing record 8 (--crash_after 7), then resumed to 20.
-Run B: fresh 20. Both with lambdas 0 + grid. usage: check_test20.py --model {8b,3b}; exit code 1 on failure."""
+Run B: fresh 20. Both with lambdas 0 + grid. Usage: check_test20.py --model {8b,3b}; exit code 1 on failure."""
 import os, sys, json, glob, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import W, LAMBDA_GRID, load_manifest, val_subset

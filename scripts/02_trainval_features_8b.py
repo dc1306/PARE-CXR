@@ -54,8 +54,8 @@ N_VIS = 128
 STEER_LAYER = 3
 PROBE_LAYER = 31
 PCA_DIMS = 128
-N_TRAIN = 15000
-BEST_LAMBDA = 1.0  # sampled from the 222,758 training studies
+N_TRAIN = 15000  # sampled from the 222,758 training studies
+BEST_LAMBDA = 1.0
 # Pathologies of the preliminary component set; step 3 uses these components only to
 # verify the training manifest. The steered pathologies are defined in steps 6-9.
 PATHOLOGIES = ["Atelectasis", "Cardiomegaly", "Lung Opacity", "Pleural Effusion", "Edema"]

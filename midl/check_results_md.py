@@ -1,5 +1,5 @@
-"""0e: compare every number in PARE-CXR/RESULTS.md with the original evaluation re-run by the public code
-(results_midl/original/eval_2000_{8b,3b}.json). Aggregates only -> results_midl/0e_results_md_check.md
+"""Compares every number in RESULTS.md (earlier ISBI version) with the original evaluation re-run by this code
+(results_midl/original/eval_2000_{8b,3b}.json). Aggregates only -> results_midl/0e_results_md_check.md.
 A cell is 'exact' if it equals the JSON value formatted the same way, 'rounding' if it differs by one unit in the last
 printed digit (e.g. .4955 printed as .495), otherwise 'MISMATCH'."""
 import os, re, json, sys
@@ -47,7 +47,7 @@ for m, sec in secs.items():
                 cmp(f"{m} sens {name} {col}", se, M[col]["per_label"][name]["sens"], 2)
                 cmp(f"{m} spec {name} {col}", sp, M[col]["per_label"][name]["spec"], 2)
 total = sum(res.values())
-md = ["# 0e: RESULTS.md checked cell by cell against the original evaluation (public code, 2,000-study cohort)", "",
+md = ["# RESULTS.md checked cell by cell against the original evaluation (public code, 2,000-study cohort)", "",
       f"Cells checked: {total}. Exact: {res['exact']}. Off by one in the last printed digit (rounding): {res['rounding']}. "
       f"Mismatches: {res['MISMATCH']}.", ""]
 if details:

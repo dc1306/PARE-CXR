@@ -67,7 +67,7 @@ _MARKUP_HEADER = re.compile(r"\[[^\]]*\]")
 
 
 def _split_sentences_v2(text: str) -> List[str]:
-    """Merger v2 splitter (MIDL 2027, RULES_extras X4): strip CheXagent markup, then split on
+    """Merger v2 splitter (RULES_extras X4): strips CheXagent markup, then splits on
     sentence-ending punctuation whatever follows. Bracketed headers and line breaks end a sentence."""
     if not text or not text.strip():
         return []
@@ -197,7 +197,7 @@ def safe_merge_negation_aware(
     scorer: Any,
     splitter: Any = None,
 ) -> Tuple[str, Dict[str, str]]:
-    """Merger used in the paper (Sec. 3.5).
+    """Merger used in the paper.
 
     Identical to `safe_merge`, plus condition (iii): nothing is appended for a
     pathology that the baseline explicitly negates (CheXbert class "negative").

@@ -1,4 +1,4 @@
-"""Addition-precision context (test, aggregates only); appended to results_midl/supp_report.md.
+"""Addition precision in context (test, aggregates only) -> appended to results_midl/supp_report.md, eval/supp_precision.json.
 A. Context: precision of the BASELINE's own positive Steer-5 labels (share confirmed by the reference), pooled and per
    pathology, next to the precision of PARE merged's additions per pathology.
 B. PARE merged: precision of appended findings (label 0 in baseline -> 1 in merged) on FIRED pathologies, split by the
@@ -8,10 +8,10 @@ Uses the cached labels from evaluate_midl.py --supp and the probe scores stored 
 import os, sys, json, glob
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import RES, CACHE, MERGER, W, PROJ, STEER_5, IDX
+from common import RES, CACHE, W, STEER_5, IDX
 
 PJ = {}
-md = ["", "## 5. Precision context (follow-up request)", "",
+md = ["", "## 5. Precision context", "",
       "Precision = share of positive labels (or additions) that the reference findings also mark positive.", ""]
 for m in ("8b", "3b"):
     Z = np.load(f"{CACHE}/{m}_test_labels.npz"); ref, base, mer = Z["ref"], Z["baseline"], Z["pare_merged"]

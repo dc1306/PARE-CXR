@@ -1,5 +1,5 @@
-"""Steering-effect diagnostic: from the EXISTING validation λ-selection runs only (no tuning, no rule
-change), at the selected λ per model: (1) share of gated studies whose steered report differs from the baseline;
+"""What raw steering changes, from the validation λ-selection runs (no tuning), at the selected λ per model:
+(1) share of gated studies whose steered report differs from the baseline;
 (2) per steered pathology (studies where it was a steering target): how often raw steering adds a finding the reference
 has (correct add), adds one it does not have (wrong add), removes one the baseline had correctly (harmful removal),
 and removes one the baseline had wrongly (helpful removal). Aggregates only -> results_midl/diag_steering_effect.md"""
