@@ -61,8 +61,10 @@ def draw_runs(ax, x, y, text, highlights, color, fs, weight="normal", style="nor
         bb = t.get_window_extent(renderer=r)
         (x0, y0), (x1, _) = inv.transform([(bb.x0, bb.y0), (bb.x1, bb.y1)])
         if hl:
-            wbb = ax.text(0, 0, wd.rstrip(".,;:"), fontsize=fs, fontweight="bold", alpha=0,
-                          transform=ax.transAxes).get_window_extent(renderer=r)
+            probe = ax.text(0, 0, wd.rstrip(".,;:"), fontsize=fs, fontweight="bold",
+                            transform=ax.transAxes)
+            wbb = probe.get_window_extent(renderer=r)
+            probe.remove()  # measuring only; must not stay in the figure or its text layer
             wlen = (inv.transform((wbb.x1, 0))[0] - inv.transform((wbb.x0, 0))[0])
             ax.plot([x, x + wlen], [y - 0.022, y - 0.022], color=color, lw=0.6,
                     transform=ax.transAxes, solid_capstyle="butt")
