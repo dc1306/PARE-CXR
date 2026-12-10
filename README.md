@@ -16,8 +16,8 @@ Three environments:
 
 | Environment | Python | Used for |
 |---|---|---|
-| `chexagent_env` | 3.10 | CheXagent-8B: generation, features, fitting, CheXbert evaluation |
-| `chexagent3b` | 3.11 | CheXagent-2-3B: generation and features |
+| `chexagent_env` | 3.10 | CheXagent-8B: generation, features and fitting; CheXbert evaluation of both models |
+| `chexagent3b` | 3.11 | CheXagent-2-3B: generation, features and fitting |
 | `pare-radgraph` | 3.11 | RadGraph-F1 only (`radgraph==0.1.18`, model `radgraph-xl`) |
 
 ```bash
@@ -28,7 +28,17 @@ conda create -n pare-radgraph python=3.11 -y && conda activate pare-radgraph && 
 
 Keep the first two names: the environment locks are named after them, and every run records their digest.
 
-The requirement files are exact snapshots (`pip freeze`). Key pins: `torch==2.1.2`, `transformers==4.37.2`, `scikit-learn==1.2.2`, [`f1chexbert==0.0.2`](https://pypi.org/project/f1chexbert/) (it downloads the CheXbert checkpoint on first use).
+The requirement files are `pip freeze` snapshots. Versions used for the paper:
+
+| | CheXagent-8B, its fitting, and CheXbert | CheXagent-3B and its fitting | RadGraph-F1 |
+|---|---|---|---|
+| Python | 3.10.20 | 3.11.15 | 3.11.15 |
+| PyTorch (CUDA) | 2.1.2 (12.1) | 2.6.0 (12.4) | 2.8.0 (12.6) |
+| Transformers | 4.37.2 | 4.40.0 | 4.46.3 |
+| scikit-learn | 1.2.2 | 1.5.2 | – |
+| NumPy | 1.26.4 | 2.4.6 | 2.4.6 |
+| [f1chexbert](https://pypi.org/project/f1chexbert/) (downloads the CheXbert checkpoint on first use) | 0.0.2 | 0.0.2 | – |
+| radgraph (`radgraph-xl`) | – | – | 0.1.18 |
 
 **Environment lock.** After installing, record each environment once; every run then stops if a package changed:
 
@@ -81,7 +91,7 @@ Test runs also refuse uncommitted changes in `midl/`, `scripts/` or `pare/`.
 | Step | Command | Env | What it does |
 |---|---|---|---|
 | A | `midl/stageA_8b.py <shard> <nshards>` (runs `midl/gen_features_8b.py` per split) | 8b | 8B layer-3 / layer-31 features on train and validation (studies with findings), training baseline reports, test baseline |
-| B | `midl/fit.py --model {8b,3b}` | 8b | Probes (L1 logistic, layer 31), Youden thresholds on validation, PCA-128 Gaussian transport maps (layer 3) for the five steered pathologies |
+| B | `midl/fit.py --model M` | M | Probes (L1 logistic, layer 31), Youden thresholds on validation, PCA-128 Gaussian transport maps (layer 3) for the five steered pathologies |
 | C | `midl/steer.py --model M --split val --lams 0.05,...,1.5` then `midl/select_lambda.py --model M` | M | λ selection on 400 validation studies (Steer-5 F1 of the raw steered reports) |
 | D | `midl/steer.py --model M --split test --cond C [--probe alltoken]` | M | Test generation for every condition: `pare`, `nogate`, `mean`, `random`, `othermap`, `prompt` (8B also `--probe alltoken`); `midl/test_jobs.py` prints the full list of shard commands |
 | E | `midl/evaluate_midl.py --model M --supp 1` | 8b | CheXbert labels, merger (v2, `PARE_MERGER=v2`, the default), Steer-5 / All-13 / Micro-14 F1, paired study bootstrap (5,000, seed 2027), additions |
