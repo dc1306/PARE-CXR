@@ -76,7 +76,7 @@ try:
             if rp[1] and ap[1] == rp[1]: hl += sorted(rw & pw)
             if rp[2] and ap[2] == rp[2]: hl += sorted(zw & qw)
         score = rr["probe_scores"][p]
-        footer = (f"probe score {score:.2f}   •   not confirmed by the reference" if fail else
+        footer = (f"probe score {score:.2f}   •   not supported by the reference" if fail else
                   f"probe score {score:.2f}   •   {facet('side', rp[1], ap[1])}   •   {facet('size', rp[2], ap[2])}")
         img = f"{TMP}/fx_{lab}_{os.getpid()}.png"; tmps.append(img)
         Image.open(te[i]["image_paths"][0]).convert("L").save(img)
