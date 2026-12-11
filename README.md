@@ -1,6 +1,6 @@
 # PARE-CXR
 
-Code for **PARE: Pathology-Aware Representation Enhancement for Recovering Omitted Findings in Chest X-Ray Report Generation** (submitted to MIDL 2027).
+Code for **PARE: Pathology-aware Representation Enhancement for Recovering Omitted Findings in Synthetic Chest X-ray Report Generation** (submitted to MIDL 2027).
 
 PARE recovers findings that a vision-language model represents internally but leaves out of its report. A late-layer probe (layer 31, mean of the visual tokens) flags pathologies the model has probably seen. For each flagged pathology, a Gaussian (Monge) transport map, fitted between the early-layer (layer 3) visual-token representations of studies the model reported (true positives) and studies it missed (false negatives), shifts the visual tokens once, at prefill. A negation-aware merger then appends at most one new sentence per flagged pathology to the unchanged baseline report. The model weights stay frozen.
 
@@ -104,7 +104,7 @@ Test runs also refuse uncommitted changes in `midl/`, `scripts/` or `pare/`.
 | Table 1, per-label tables (LaTeX) | `midl/make_tables.py`, checked by `midl/check_tables.py` | `tables/*.tex`, `tables/*.md` |
 | Patient-level bootstrap, probe AUROC / gate, per-label F1 (14), confidence tertiles | `midl/summary_extras.py` | `summary_extras.md`, `eval/summary_extras.json` |
 | Added findings, gate rates on validation vs test | `midl/supp_report.py` | `supp_report.md`, `eval/gate_rates.json` |
-| Confirmation rate of additions vs the baseline's own labels; tertiles | `midl/supp_precision.py` | `supp_report.md`, `eval/supp_precision.json` |
+| Support rate of additions vs the baseline's own labels; tertiles | `midl/supp_precision.py` | `supp_report.md`, `eval/supp_precision.json` |
 | Side / size agreement (rules in `midl/sidesize_rules.py`) | `midl/side_size.py` | `side_size.md`, `eval/side_size.json` |
 | Merger diagnostic (sentences per append, repeats, negations, side/size) | `midl/diag_merger.py --model M` | `diag_merger_M.{md,json}` |
 | RadGraph-F1 (partial) and its patient bootstrap | `midl/radgraph_f1.py --model M`, `midl/radgraph_cluster.py` (env `pare-radgraph`) | `radgraph_M.md`, `radgraph_cluster.md`, `eval/radgraph_*` |
