@@ -1,6 +1,6 @@
 # PARE-CXR
 
-Code for **PARE: Pathology-aware Representation Enhancement for Recovering Omitted Findings in Synthetic Chest X-ray Report Generation** (submitted to MIDL 2027).
+Code for **PARE: Pathology-aware Representation Enhancement for Recovering Omitted Findings in Automated Chest X-ray Report Generation** (submitted to MIDL 2027).
 
 PARE recovers findings that a vision-language model represents internally but leaves out of its report. A late-layer probe (layer 31, mean of the visual tokens) flags pathologies the model has probably seen. For each flagged pathology, a Gaussian (Monge) transport map, fitted between the early-layer (layer 3) visual-token representations of studies the model reported (true positives) and studies it missed (false negatives), shifts the visual tokens once, at prefill. A negation-aware merger then appends at most one new sentence per flagged pathology to the unchanged baseline report. The model weights stay frozen.
 
